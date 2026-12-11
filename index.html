@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kumiko Pattern Builder</title>
+<meta name="claude:search" content="An interactive kumiko woodworking planner. Choose a square or 60° triangular lattice, fit it to a target panel size or pick a coaster size, paint traditional infill patterns such as asanoha, kikkō, goma, sakura, shokkō, senbon and kaku-asanoha into cells, and get a full cut list with lattice (jigumi) notch positions, infill (tsukeko) lengths and end angles, joint profiles, stock and timber estimates. Looks like a shop drawing of a hinoki shoji panel.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* VOICE everyday craft tool, calm and exact like a joiner's shop drawing
+   IDEA a shoji panel laid on the bench with its cutting list pinned beside it
+   PICTURE the panel itself, drawn to scale in the chosen wood, paintable cell by cell
+   COLOUR washi white ground, sumi ink, ai indigo accent for selection; wood tones from the species
+   TYPE Zen Kaku Gothic New for titles + Inter for text and figures
+   LAYOUT laptop: controls left, panel right, cut list below in full width; phone: title, panel, controls */
+:root{color-scheme:light dark;--bg:light-dark(#fbfaf7,#15171a);--ink:light-dark(#1a1c1e,#ebe7df);--mute:light-dark(#62656a,#a3a39d);--pan:light-dark(#f1eee7,#1e2124);--line:light-dark(#dcd7cc,#33373b);--acc:light-dark(#1f3f8f,#8fb0ff);--accbg:light-dark(#e3e9f7,#22304f);--paper:light-dark(#fffdf7,#2a2723)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Zen Kaku Gothic New",Inter,sans-serif;font-weight:700;letter-spacing:-.01em;line-height:1.1;margin:0}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header.band{padding-bottom:8px}
+header h1{font-size:clamp(30px,4vw,44px)}
+header p{margin:.4em 0 0;color:var(--mute);max-width:70ch}
+.main{display:grid;grid-template-columns:minmax(0,330px) minmax(0,1fr);gap:28px;align-items:start}
+.figcol{order:2}.ctl{order:1}
+@media(max-width:860px){.main{grid-template-columns:minmax(0,1fr)}.figcol{order:1}.ctl{order:2}}
+.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:4px 10px;border:1px solid var(--line);background:var(--bg);border-radius:8px;cursor:pointer;font-size:14px}
+.chip:hover{border-color:var(--acc)}
+.chip[aria-pressed=true]{background:var(--accbg);border-color:var(--acc);color:var(--acc);font-weight:600}
+.chip svg{width:26px;height:26px;flex:none}
+.sep{flex:1 1 8px}
+.stage{position:relative;background:var(--pan);border-radius:12px;padding:12px;touch-action:none}
+.stage svg{display:block;width:100%;height:auto;max-height:72vh}
+.cell{fill:transparent;cursor:crosshair}
+.cell:hover{fill:color-mix(in srgb,var(--acc) 22%,transparent)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:10px 18px;margin-top:14px}
+.stats div{border-top:1px solid var(--line);padding-top:6px}
+.stats b{display:block;font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.stats span{font-size:13px;color:var(--mute)}
+.hint{font-size:13px;color:var(--mute);margin:8px 0 0}
+.export{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:16px;padding:12px;border-radius:12px;background:var(--pan)}
+.export[hidden]{display:none}
+.export .hint{margin:0}
+.chk{display:inline-flex;align-items:center;gap:6px;font-size:14px;min-height:44px}
+.chk input{width:18px;height:18px;accent-color:var(--acc)}
+</style>
+<header class="band"><div class="wrap">
+<h1>Kumiko pattern builder</h1>
+</div></header>
+
+<section class="band" style="padding-top:12px"><div class="wrap main">
+<div class="figcol">
+  <div class="bar" id="brushes" aria-label="Pattern brush"></div>
+  <div class="bar">
+    <button class="chip" id="fillAll">Fill all with brush</button>
+    <button class="chip" id="clearAll">Clear infill</button>
+    <button class="chip" id="undo" title="Ctrl+Z">Undo</button>
+    <button class="chip" id="accOn" aria-pressed="false" title="Cells you paint now use the accent wood">Paint in accent wood</button>
+    <span class="sep"></span>
+    <button class="chip" id="labels" aria-pressed="false">Label pieces</button>
+  </div>
+  <div class="stage" id="stage"><svg id="fig" role="img" aria-label="Kumiko panel drawing"></svg></div>
+  <p class="hint">Click or drag across cells to paint the selected pattern. Click a row in the cut list to highlight those pieces.</p>
+  <div class="stats" id="stats"></div>
+  <div class="export" id="export" hidden>
+    <b>Download</b>
+    <button class="chip" id="dlSvg">SVG drawing</button>
+    <button class="chip" id="dlPng">PNG image</button>
+    <button class="chip" id="dlPdf">PDF with cut list</button>
+    <label class="chk"><input type="checkbox" id="dlLab" checked> Piece marks on the drawing</label>
+    <span class="hint" id="dlMsg" role="status"></span>
+  </div>
+</div>
+<style>
+.ctl{background:var(--pan);border-radius:12px;padding:16px}
+.ctl h2{font-size:18px;margin:4px 0 10px}
+.ctl h2:not(:first-child){margin-top:20px}
+.presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.presets .chip{justify-content:flex-start;text-align:left;line-height:1.2}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.fld{display:grid;grid-template-columns:minmax(0,1fr) 7.2em;align-items:center;gap:8px;margin:6px 0}
+.fld label{font-size:14px}
+.fld input,.fld select,.wide select{width:100%;min-height:40px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px}
+.fld .u{position:relative}
+.fld .u input{padding-right:2.4em}
+.fld .u i{position:absolute;right:8px;top:50%;transform:translateY(-50%);font-style:normal;font-size:13px;color:var(--mute);pointer-events:none}
+.wide{margin:6px 0}
+.wide input{width:100%;min-height:40px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px}.wide label{font-size:14px;display:block;margin-bottom:3px}
+.wnote{font-size:13px;color:var(--mute);margin:4px 0 0}
+.fitbox{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.fitbox h3{font-size:15px;margin:0 0 4px}
+.fitbox .chip{min-height:36px;font-size:13px;padding:2px 9px}
+</style>
+<aside class="ctl" aria-label="Settings">
+  <h2>Presets</h2>
+  <div class="seg" id="pgSeg" style="margin-bottom:8px"><button class="chip" data-pg="panel">Panels</button><button class="chip" data-pg="coaster">Coasters</button><button class="chip" data-pg="book" style="grid-column:1/-1">The Art of Kumiko</button></div>
+  <div class="bar" id="cszBar" style="margin:0 0 8px"></div>
+  <div class="presets" id="presets"></div>
+  <h2>Lattice</h2>
+  <div class="seg" id="gridSeg">
+    <button class="chip" data-g="tri">Triangle 60°</button>
+    <button class="chip" data-g="sq">Square 90°</button>
+    <button class="chip" data-g="dia" style="grid-column:1/-1">Diamond 45° (hishi)</button>
+  </div>
+  <div class="seg" id="uSeg" style="margin:0 0 6px"><button class="chip" data-u2="0">Even cells</button><button class="chip" data-u2="1">Units (x)</button></div>
+  <div id="ubox">
+   <div class="fld"><label for="f_ux">Unit x</label><span class="u"><input id="f_ux" type="number" inputmode="decimal" min="2" max="100" step="0.1"><i>mm</i></span></div>
+   <div class="wide"><label for="f_ucols">Column widths, in x</label><input id="f_ucols" type="text" spellcheck="false" placeholder="1,1,3,3,3,3,1,1"></div>
+   <div class="wide"><label for="f_urows">Row heights, in x (blank = same)</label><input id="f_urows" type="text" spellcheck="false" placeholder="same as columns"></div>
+   <p class="wnote">Spacing between lattice strips, as in a frame drawing: 1x gaps make the doubled border lines, 3x or 6x the pattern squares.</p>
+  </div>
+  <div id="dims"></div>
+  <div class="seg" id="openSeg" style="margin:4px 0 6px"><button class="chip" data-open="0">With frame</button><button class="chip" data-open="1">Open ends</button></div>
+  <div class="fitbox">
+    <h3>Fit to a size</h3>
+    <div id="fitf"></div>
+    <div class="seg" style="margin-top:6px"><button class="chip" data-fit="out">Fit outside</button><button class="chip" data-fit="in">Fit opening</button></div>
+    <div class="bar" id="sizeChips" style="margin:8px 0 0"></div>
+    <p class="wnote" id="fitNote">Enter the size you want; cell side is adjusted so whole cells fill the width, and rows are chosen to come closest to the height.</p>
+  </div>
+  <h2>Wood</h2>
+  <div class="wide"><label for="wood">Kumiko strips</label><select id="wood"></select></div>
+  <p class="wnote" id="woodNote"></p>
+  <div class="wide"><label for="wood2">Accent wood</label><select id="wood2"></select></div>
+  <div class="wide"><label for="fwood">Frame</label><select id="fwood"></select></div>
+  <h2>Stock</h2>
+  <div id="stock"></div>
+  <div class="seg" id="unitSeg" style="margin-top:10px">
+    <button class="chip" data-u="mm">Show mm</button>
+    <button class="chip" data-u="in">Show inches</button>
+  </div>
+</aside>
+</div></section>
+
+<style>
+.cut h2{font-size:clamp(24px,3vw,32px);margin-bottom:6px}
+.cut h3{font-size:19px;margin:26px 0 6px}
+.cut .lead{color:var(--mute);margin:0 0 6px;max-width:75ch}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th{text-align:left;font-weight:600;font-size:13px;color:var(--mute);border-bottom:1.5px solid var(--ink);padding:6px 8px;white-space:nowrap}
+td{border-bottom:1px solid var(--line);padding:7px 8px;vertical-align:top}
+td.r,th.r{text-align:right}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:var(--pan)}
+tbody tr.on{background:var(--accbg)}
+.mk{display:inline-block;min-width:2.3em;padding:1px 6px;border-radius:5px;background:var(--ink);color:var(--bg);font-weight:600;font-size:13px;text-align:center}
+.cuttop{display:flex;flex-wrap:wrap;gap:10px;align-items:end;justify-content:space-between}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:2px 0;padding-inline-start:8.5em;text-align:start}.stack td.r{text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:8em;margin-inline-start:-8.5em;color:var(--mute);font-size:12.5px}.stack td:empty{display:none}}
+</style>
+<section class="band cut" style="background:var(--pan)"><div class="wrap">
+  <div class="cuttop">
+    <div><h2>Cut list</h2><p class="lead" id="cutLead"></p></div>
+    <button class="chip" id="copy">Copy cut list</button>
+  </div>
+  <h3>Frame (waku)</h3>
+  <div class="tbl"><table class="stack" id="tFrame"></table></div>
+  <h3>Lattice (jigumi)</h3>
+  <p class="lead">Long strips that half-lap into the grid. Gang-mark all strips of one direction together so the notches line up.</p>
+  <div class="tbl"><table class="stack" id="tJig"></table></div>
+  <h3>Infill pieces (tsukeko)</h3>
+  <p class="lead">Length is tip to tip. Cut each piece a little long, then plane the ends to the angles listed until it presses in snugly.</p>
+  <div class="tbl"><table class="stack" id="tTsu"></table></div>
+</div></section>
+
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px 40px}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+.pieces{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px;margin-top:14px}
+.pc{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg);cursor:pointer}
+.pc:hover{border-color:var(--acc)}
+.pc.on{background:var(--accbg);border-color:var(--acc)}
+.pc.long{grid-column:1/-1}
+.pc svg{width:100%;height:auto;display:block;margin-top:4px;overflow:visible}
+.pc b{font-size:14.5px}
+.pc .sub{font-size:13px;color:var(--mute);margin:2px 0 0}
+.pc text{font:12.5px Inter,system-ui,sans-serif;fill:var(--ink)}
+.pc .dim{fill:var(--mute)}
+.angles{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.angles span{padding:6px 12px;border-radius:999px;background:var(--accbg);color:var(--acc);font-weight:600}
+ol.steps{padding-left:1.3em;margin:8px 0}
+ol.steps li{margin:0 0 10px}
+.order{margin:8px 0;padding-left:1.2em}
+.order li{margin-bottom:4px}
+.matl{width:100%}
+.matl td:first-child{color:var(--mute)}
+</style>
+<section class="band"><div class="wrap">
+  <h2 style="font-size:26px">Pieces</h2>
+  <p class="lead" style="color:var(--mute);margin:.4em 0 0;max-width:75ch">Every marked piece in true shape, seen from the front, with its real end angles. Each angle is between the end face and the long edge, which is what you set the guide block to. Shaded bands are notches or half-laps.</p>
+  <div class="pieces" id="pieces"></div>
+  <div class="two" style="margin-top:32px">
+    <div>
+      <h2 style="font-size:26px">Jig angles and fitting order</h2>
+      <p style="color:var(--mute);margin:.4em 0 0">Set your planing jig to each of these angles (measured between the end face and the long edge):</p>
+      <div class="angles" id="angles"></div>
+      <div id="order"></div>
+    </div>
+    <div>
+      <h2 style="font-size:26px">Timber</h2>
+      <table class="matl" id="matl" style="margin-top:8px"></table>
+    </div>
+  </div>
+  <h2 style="font-size:26px;margin-top:36px">Building it the traditional way</h2>
+  <ol class="steps" id="steps"></ol>
+  <p class="hint">Figures are calculated from ideal geometry. Real strips vary by a few hundredths of a millimetre, so mark notches from the actual stock and fit the infill pieces by test-planing, as kumiko has always been done.</p>
+</div></section>
+
+<script>
+{
+const SQ3=Math.sqrt(3), E=1e-3;
+const WOOD={
+ hinoki:{n:'Japanese cypress (hinoki)',c:'#ecd3a2',d:.41,note:'The classic choice: fine, straight grain, lemony scent, planes to a silky surface.'},
+ sugi:{n:'Japanese cedar (sugi)',c:'#d9a47a',d:.38,note:'Soft with pink-brown heartwood; light and easy to fit, but dents easily.'},
+ wrc:{n:'Western red cedar',c:'#b97a52',d:.37,note:'Widely available, light and stable; choose quarter-sawn, knot-free boards.'},
+ poc:{n:'Port Orford cedar',c:'#e3cb98',d:.47,note:'Very close to hinoki in working qualities; a favourite substitute.'},
+ bass:{n:'Basswood / lime (Linde)',c:'#efdfbd',d:.42,note:'Pale, even and easy to plane; good for practice pieces.'},
+ spruce:{n:'Spruce (Fichte)',c:'#ead8ad',d:.45,note:'Clear, straight-grained spruce works well and is easy to find in Europe.'},
+ oak:{n:'Oak',c:'#c9a46c',d:.68,note:'Strong and coarse-grained; hard to plane thin, better for frames or accents.'},
+ cherry:{n:'Cherry',c:'#b26a43',d:.56,note:'Harder to fit by hand; usually used for frames.'},
+ walnut:{n:'Walnut',c:'#6b4a33',d:.64,note:'Dark contrast for frames.'}
+};
+const SHOK=m=>{const c=.3,f=(x,y)=>m?[1-x,y]:[x,y],L=(a,b,c2,d,r)=>[...f(a,b),...f(c2,d),r];return[L(c,0,c,c,0),L(0,c,c,c,0),L(1-c,1,1-c,1-c,0),L(1,1-c,1-c,1-c,0),L(c,c,1-c,1-c,1)]};
+const I1=Math.SQRT2/(2+Math.SQRT2)+1/(2+Math.SQRT2),I2=1/(2+Math.SQRT2),KH=m=>{const f=(x,y)=>m?[1-x,y]:[x,y],L=(a,b,c,d,r,h0=0,h1=0)=>[...f(a,b),...f(c,d),r,h0,h1];return[L(0,0,1,1,0),L(0,0,I1,I2,1),L(1,1,I1,I2,1),L(1,0,I1,I2,1,0,67.5),L(0,0,I2,I1,1),L(1,1,I2,I1,1),L(0,1,I2,I1,1,0,67.5)]};const KHR=['Diagonal','Hinge','Hinge','Locking','Hinge','Hinge','Locking'];
+const PAT={
+ sq:[
+  {id:'none',n:'Empty',s:[]},
+  {id:'d1',n:'Diagonal / (sujikai)',s:[[0,1,1,0,0]],o:['Single diagonal: ends cut to 45°.']},
+  {id:'d2',n:'Diagonal \\ (sujikai)',s:[[0,0,1,1,0]],o:['Single diagonal: ends cut to 45°.']},
+  {id:'x',n:'Cross diagonals',s:[[0,0,1,1,0],[0,1,.5,.5,1],[.5,.5,1,0,1]],o:['Full diagonal first.','Then the two half diagonals, which butt against it.']},
+  {id:'dia',n:'Diamond (hishi)',s:[[.5,0,1,.5,0],[1,.5,.5,1,0],[.5,1,0,.5,0],[0,.5,.5,0,0]],o:['Four pieces joining the edge midpoints; their ends meet in pairs at each midpoint.']},
+  {id:'plus',n:'Cross (jūji)',s:[[0,.5,1,.5,0],[.5,0,.5,.5,1],[.5,.5,.5,1,1]],o:['Horizontal bar first.','Then two short verticals.']},
+  {id:'kas',n:'Square hemp leaf (kaku-asanoha)',s:(()=>{const q=.5/(1+Math.SQRT2);return[[0,0,1,1,0],[1,0,.5,.5,1],[.5,.5,0,1,1],
+    [0,0,.5,q,2],[1,0,.5,q,2],[.5,.5,.5,q,2,0,67.5],[1,0,1-q,.5,2],[1,1,1-q,.5,2],[.5,.5,1-q,.5,2,0,67.5],
+    [1,1,.5,1-q,2],[0,1,.5,1-q,2],[.5,.5,.5,1-q,2,0,67.5],[0,1,q,.5,2],[0,0,q,.5,2],[.5,.5,q,.5,2,0,67.5]]})(),r:['Diagonal','Half diagonal','Half diagonal',...Array(4).fill(['Hinge','Hinge','Locking']).flat()],o:['Full diagonal.','Two half diagonals.','In each of the four quarter triangles: two hinge pieces from the outer corners, meeting at the centre of the triangle, then a locking piece from the middle pressed in between them — 12 pieces per square.']},
+  {id:'kh1',n:'Square hemp leaf, half \\ (kaku-asanoha)',s:KH(false),r:KHR,o:['One full diagonal.','In each half: two hinge pieces from the 45° corners, meeting at the centre of the triangle (22.5° point at the corner; 67.5° against each other and 45° against the locking piece).','Then the locking piece from the square corner, pointed 67.5° / 67.5° where it meets the hinges. Alternate \\ and / so the diagonals radiate from every other crossing into 16-point stars.']},
+  {id:'kh2',n:'Square hemp leaf, half / (kaku-asanoha)',s:KH(true),r:KHR,o:['Mirror of the \\ version; fit the same way.']},
+  {id:'izu',n:'Well curb (izutsu-tsugi)',s:[[.35,.25,.35,.75,0],[.65,.25,.65,.75,0],[.25,.35,.75,.35,0],[.25,.65,.75,.65,0],[0,0,.35,.35,1],[1,0,.65,.35,1],[1,1,.65,.65,1],[0,1,.35,.65,1]],o:['Four short pieces half-lapped into a # shape (the well curb); their ends stick out past the crossings and are cut square.','Then four diagonal braces from the cell corners into the outer corners of the crossings, each with a 45° point at both ends.']},
+  {id:'hx',n:'Abacus bead —',s:[[0.2886751345948129,.5,0.7113248654051871,.5,1],[0,0,0.2886751345948129,.5,1],[0,1,0.2886751345948129,.5,1],[1,0,0.7113248654051871,.5,1],[1,1,0.7113248654051871,.5,1]],r:['Locking','Hinge','Hinge','Hinge','Hinge'],o:['Four hinge pieces from the cell corners at 60° to the frame, each with a 60° / 30° point at the corner.','The locking bar, pointed at 60° on both ends: at each end the bar and two hinges meet in three equal 120° points. Stacked cells join into elongated hexagons across the lattice lines.']},
+  {id:'hx2',n:'Abacus bead |',s:[[.5,0.2886751345948129,.5,0.7113248654051871,1],[0,0,.5,0.2886751345948129,1],[1,0,.5,0.2886751345948129,1],[0,1,.5,0.7113248654051871,1],[1,1,.5,0.7113248654051871,1]],r:['Locking','Hinge','Hinge','Hinge','Hinge'],o:['The same as Abacus bead —, turned 90°.']},
+  {id:'tort',n:'Tortoise shell | (kikkō)',s:[[.5,0.20710678,.5,0.7928932200000001,1,45,45],[0,0,.5,0.20710678,1],[1,0,.5,0.20710678,1],[0,1,.5,0.7928932200000001,1],[1,1,.5,0.7928932200000001,1]],r:['Locking','Hinge','Hinge','Hinge','Hinge'],o:['Four hinge pieces from the corners at 22.5° to the frame (22.5° / 67.5° point at the corner, a 67.5° point where they meet).','The vertical locking piece, pointed at 45° on both ends, fits between each pair.']},
+  {id:'tort2',n:'Tortoise shell — (kikkō)',s:[[0.20710678,.5,0.7928932200000001,.5,1,45,45],[0,0,0.20710678,.5,1],[0,1,0.20710678,.5,1],[1,0,0.7928932200000001,.5,1],[1,1,0.7928932200000001,.5,1]],r:['Locking','Hinge','Hinge','Hinge','Hinge'],o:['The same as Tortoise shell |, turned 90°.']},
+  {id:'hash',n:'Hashtag',s:[[1/3,.21,1/3,.79,0],[2/3,.21,2/3,.79,0],[.21,1/3,.79,1/3,0],[.21,2/3,.79,2/3,0],[0,0,1/3,1/3,1],[1,0,2/3,1/3,1],[1,1,2/3,2/3,1],[0,1,1/3,2/3,1]],r:['Hashtag side','Hashtag side','Hashtag side','Hashtag side','Locking','Locking','Locking','Locking'],o:['Four hashtag sides, half-lapped into a # that divides the cell in thirds, with short horns past each crossing.','Then four locking pieces from the cell corners, pointed at 45° on both ends, into the outer corners of the #.']},
+  {id:'msq',n:'Miter square',s:[[1/3,1/3,2/3,1/3,0],[2/3,1/3,2/3,2/3,0],[2/3,2/3,1/3,2/3,0],[1/3,2/3,1/3,1/3,0],[0,0,1/3,1/3,1],[1,0,2/3,1/3,1],[1,1,2/3,2/3,1],[0,1,1/3,2/3,1]],r:['Square side','Square side','Square side','Square side','Locking','Locking','Locking','Locking'],o:['Four square sides, mitered at 45°, assembled into a small square.','Then four locking pieces from the cell corners; their inner ends get a 90° birdsmouth that hugs the corners of the square.']},
+  {id:'sqd',n:'Square dance',s:(()=>{const c=Math.SQRT2/6;return[[0,0,1,1,0],[c,0,1,1-c,0],[0,c,1-c,1,0],[0,1,1,0,0],[0,1-c,1-c,0,0],[c,1,1,c,0]]})(),r:['Center diagonal','Side diagonal','Side diagonal','Center diagonal','Side diagonal','Side diagonal'],o:['Six infill pieces: a corner-to-corner diagonal each way with a parallel piece on either side, one sixth of the cell apart. They cross in half-laps, so notch them before fitting.']},
+  {id:'sk1',n:'Octagon and square \\ (shokkō)',s:SHOK(false),o:['Two L-shaped corner pieces at each box corner (they form the small 2×2 squares around the crossing).','Then the long diagonal of the octagon, butting into the corners of the Ls.']},
+  {id:'sk2',n:'Octagon and square / (shokkō)',s:SHOK(true),o:['Same as Octagon and square \\, mirrored. Alternate the two in a checkerboard so the boxes line up.']},
+  {id:'sen',n:'Slats (senbon)',s:[[1/3,0,1/3,1,0],[2/3,0,2/3,1,0],[0,.12,1,.12,0]],o:['Two vertical slats per cell running the full height, and one horizontal rail near the top. Rail and slats cross in half-laps. Give the cells a tall height (Cell height above 100%) for the classic look.']},
+  {id:'san',n:'Triple line (sanjū)',s:[[.18,0,.18,1,0],[.82,0,.82,1,0],[0,.18,1,.18,0],[0,.82,1,.82,0]],o:['Four long pieces parallel to the cell edges. They cross each other near the corners in half-laps, so notch them like small lattice strips before fitting.']}
+ ],
+ tri:[
+  {id:'none',n:'Empty',s:[]},
+  {id:'asa',n:'Hemp leaf (asanoha)',s:[['v0','G',0],['v1','G',0],['v2','G',0]],o:['Three spokes per triangle. Fit two, then press in the third to close the centre.']},
+  {id:'kik',n:'Tortoise shell (kikkō)',s:[['m01','G',0],['m02','G',0],['m12','G',0]],o:['Three short pieces from each edge midpoint to the centre; across the panel they read as hexagons.']},
+  {id:'tri',n:'Inner triangle',s:[['m01','m02',0],['m02','m12',0],['m12','m01',0]],o:['Three pieces joining the edge midpoints, mitred to each other.']},
+  {id:'spk',n:'Single spoke',s:[['v0','m12',0]],o:['One piece from a corner to the opposite edge.']},
+  {id:'goma',n:'Sesame (goma)',s:[[[.2,.8,0],[.2,0,.8],0],[[.8,.2,0],[0,.2,.8],0],[[.8,0,.2],[0,.8,.2],0]],o:['Three pieces, each parallel to one side of the triangle. They cross one another near the corners in half-laps: cut the laps first, assemble the three as a unit, then press it into the triangle.']},
+  {id:'sak',n:'Cherry blossom (sakura)',s:[[[.75,.25,0],[.75,0,.25],0],[[.25,.75,0],[0,.75,.25],0],[[.25,0,.75],[0,.25,.75],0],['G',[.75,.125,.125],1],['G',[.125,.75,.125],1],['G',[.125,.125,.75],1]],o:['Three short pieces cutting off the corners; around each lattice point six of them make the small hexagon.','Then the three-spoked centre, each spoke butting square into a corner piece.']},
+  {id:'yae',n:'Variant double cherry (kawari yae-zakura)',s:(()=>{const A0=[2/3,1/6,1/6],A1=[1/6,2/3,1/6],A2=[1/6,1/6,2/3],M01=[.5,.5,0],M02=[.5,0,.5],M12=[0,.5,.5];return[['v0','G',0],['v1','G',0],['v2','G',0],[M12,A1,1],[M12,A2,1],[M01,A0,1],[M01,A1,1],[M02,A0,1],[M02,A2,1]]})(),o:['Asanoha spokes first: three per triangle, meeting in the centre.','Then six short pieces per triangle: from each edge midpoint to the midpoints of the two nearest spokes. Across a lattice line they pair up into the little diamonds.']},
+  {id:'tsu',n:'Stacked stones (tsumiishi-kikkō)',s:[['G',[2/3,1/3,0],0],['G',[0,2/3,1/3],0],['G',[1/3,0,2/3],0]],o:['A pinwheel Y: three pieces from the centre to points a third of the way along each side. Adjacent triangles mirror, which builds the stacked-stone shapes.']}
+ ]
+};
+PAT.dia=PAT.sq;
+const BASE={t:3,D:12,Dt:12,F:18,FD:24};
+const PRESETS=[
+ {n:'Hemp leaf (asanoha)',p:{grid:'tri',cols:4,rows:4,cell:50},f:c=>'asa'},
+ {n:'Tortoise shell (kikkō)',p:{grid:'tri',cols:4,rows:4,cell:50},f:c=>'kik'},
+ {n:'Hemp leaf + tortoise shell (asanoha + kikkō)',p:{grid:'tri',cols:5,rows:4,cell:46},f:c=>c.up?'asa':'kik'},
+ {n:'Hemp leaf star (asanoha)',p:{grid:'tri',cols:4,rows:4,cell:50},f:(c,ctr)=>c.v.some(v=>Math.hypot(v[0]-ctr[0],v[1]-ctr[1])<E)?'asa':'kik'},
+ {n:'Inner triangles',p:{grid:'tri',cols:4,rows:4,cell:56},f:c=>'tri'},
+ {n:'Square hemp leaf (kaku-asanoha)',p:{grid:'sq',cols:4,rows:4,cell:50},f:c=>'kas'},
+ {n:'Square hemp leaf stars (kaku-asanoha)',p:{grid:'sq',cols:4,rows:4,cell:60},f:c=>c.up?'kh1':'kh2'},
+ {n:'Diamonds (hishi)',p:{grid:'sq',cols:5,rows:5,cell:40},f:c=>'dia'},
+ {n:'Checker',p:{grid:'sq',cols:4,rows:4,cell:50},f:c=>c.up?'kas':'dia'},
+ {n:'Sesame (goma)',p:{grid:'tri',cols:4,rows:4,cell:56},f:c=>'goma'},
+ {n:'Cherry blossom (sakura)',p:{grid:'tri',cols:4,rows:4,cell:56},f:c=>'sak'},
+ {n:'Variant double cherry (kawari yae-zakura)',p:{grid:'tri',cols:4,rows:4,cell:60},f:c=>'yae'},
+ {n:'Double cherry star (yae-zakura)',p:{grid:'tri',cols:4,rows:4,cell:60},f:(c,ctr)=>c.v.some(v=>Math.hypot(v[0]-ctr[0],v[1]-ctr[1])<E)?'yae':'none'},
+ {n:'Stacked stones (tsumiishi-kikkō)',p:{grid:'tri',cols:5,rows:5,cell:46},f:c=>'tsu'},
+ {n:'Three-way lattice (mitsukude)',p:{grid:'tri',cols:5,rows:5,cell:50},f:c=>'none'},
+ {n:'Well curb (izutsu-tsugi)',p:{grid:'sq',cols:4,rows:4,cell:60},f:c=>'izu'},
+ {n:'Well curb, open ends (izutsu-tsugi)',p:{grid:'sq',cols:2,rows:2,cell:80,open:true,ov:16,t:6,D:10,Dt:10},f:c=>'izu'},
+ {n:'Hemp leaf stars, hexagon cross (asanoha)',p:{grid:'sq',cols:5,rows:5,cell:50,open:true,ov:14},acc:c=>c.i===2||c.j===2,f:c=>{if(c.i===2||c.j===2)return'hx';const cx=c.i<2?1:4,cy=c.j<2?1:4;return(cx===c.i&&cy===c.j)||(cx===c.i+1&&cy===c.j+1)?'kh1':'kh2'}},
+ {n:'Octagon and square (shokkō)',p:{grid:'sq',cols:6,rows:6,cell:45},f:c=>c.up?'sk1':'sk2'},
+ {n:'Triple diamond (sanjyūbishi)',p:{grid:'dia',cols:4,rows:5,cell:42},f:c=>'san'},
+ {n:'Diamond lattice (hishi)',p:{grid:'dia',cols:5,rows:6,cell:35},f:c=>'none'},
+ {n:'Small squares (masu)',p:{grid:'sq',cols:8,rows:8,cell:32},f:c=>'none'},
+ {n:'Scattered hemp leaf (asanoha chirashi)',p:{grid:'sq',cols:3,rows:3,cell:90},split:c=>c.j===0||c.i===2,f:c=>(c.up!==(c.depth===0))?'kh1':'kh2'},
+ {n:'Mixed hemp leaf (asanoha)',p:{grid:'tri',cols:4,rows:4,cell:70},split:c=>(c.i+c.j)%3===0,f:c=>'asa'},
+ {n:'Slats (senbon)',p:{grid:'sq',cols:4,rows:1,cell:50,asp:500},f:c=>'sen'},
+ {n:'Slats, two tiers (senbon)',p:{grid:'sq',cols:5,rows:2,cell:60,asp:250},f:c=>c.j?'sen':'none'}
+];
+const STAR=(ii,jj)=>{const cx=ii-(ii%2)+1,cy=jj-(jj%2)+1;return(cx===ii&&cy===jj)||(cx===ii+1&&cy===jj+1)?'kh1':'kh2'};
+const KEN={open:true,ov:12,uon:true,t:3,D:12,Dt:12};
+const BOOK=[
+ {n:'Hemp leaf (asa-no-ha)',p:{...KEN,grid:'sq',ux:13,ucols:'1,1,3,3,3,3,3,3,1,1',urows:''},f:c=>c.cu<2||c.ru<2?'none':STAR(c.i-2,c.j-2)},
+ {n:'Hashtag',p:{...KEN,grid:'sq',ux:13,ucols:'1,1,3,3,3,3,3,3,1,1',urows:''},f:c=>c.cu<2||c.ru<2?'none':'hash'},
+ {n:'Abacus bead',p:{...KEN,grid:'sq',ux:8,ucols:'1,6,6,6,1',urows:''},f:c=>c.cu<2||c.ru<2?'none':'hx'},
+ {n:'Tortoise shell (kikkō)',p:{...KEN,grid:'sq',ux:8,ucols:'1,6,6,6,1',urows:''},f:c=>c.cu<2||c.ru<2?'none':'tort'},
+ {n:'Square dance',p:{...KEN,grid:'sq',ux:8,ucols:'1,6,6,6,1',urows:''},f:c=>c.cu<2||c.ru<2?'none':'sqd'},
+ {n:'Miter square',p:{...KEN,grid:'sq',ux:8,ucols:'1,6,6,6,1',urows:''},f:c=>c.cu<2||c.ru<2?'none':'msq'},
+ {n:'Hemp leaf, big and small (asa-no-ha)',p:{...KEN,grid:'sq',ux:8,ucols:'1,1,6,6,6,1,1',urows:''},split:c=>c.cu===6&&c.ru===6&&(c.i===4||c.j===2),f:c=>c.depth?STAR(c.i-4,c.j-4):(c.cu<2||c.ru<2?'none':STAR(c.i-2,c.j-3))},
+ {n:'Hashtag border, hemp leaf centre (asa-no-ha)',p:{...KEN,grid:'sq',ux:10,ucols:'1,3,6,6,3,1',urows:''},f:c=>c.cu<2||c.ru<2?'none':(c.cu===3||c.ru===3?'hash':STAR(c.i-2,c.j-2))}
+];
+const THIN={t:2.4,D:8,Dt:8,F:9,FD:10};
+const COASTERS=[
+ {n:'Square hemp leaf (kaku-asanoha)',g:'sq',cn:2,f:c=>'kas'},
+ {n:'Octagon and square (shokkō)',g:'sq',cn:2,f:c=>c.up?'sk1':'sk2'},
+ {n:'Square hemp leaf stars (kaku-asanoha)',g:'sq',cn:2,f:c=>c.up?'kh2':'kh1'},
+ {n:'Square hemp leaf, mixed scale (kaku-asanoha)',g:'sq',cn:2,split:c=>c.i===1&&c.j===0,f:c=>(c.up!==(c.depth===0))?'kh1':'kh2'},
+ {n:'Well curb (izutsu-tsugi)',g:'sq',cn:2,f:c=>'izu'},
+ {n:'Diamond (hishi)',g:'sq',cn:2,f:c=>'dia'},
+ {n:'Small squares (masu)',g:'sq',cn:4,f:c=>'none'},
+ {n:'Triple line (sanjū)',g:'sq',cn:2,f:c=>'san'},
+ {n:'Square hemp leaf + diamond (kaku-asanoha + hishi)',g:'sq',cn:2,f:c=>c.up?'kas':'dia'},
+ {n:'Hemp leaf (asanoha)',g:'tri',cn:2,f:c=>'asa'},
+ {n:'Sesame (goma)',g:'tri',cn:2,f:c=>'goma'},
+ {n:'Cherry blossom (sakura)',g:'tri',cn:2,f:c=>'sak'},
+ {n:'Variant double cherry (kawari yae-zakura)',g:'tri',cn:2,f:c=>'yae'},
+ {n:'Tortoise shell (kikkō)',g:'tri',cn:3,f:c=>'kik'},
+ {n:'Triple diamond (sanjyūbishi)',g:'dia',cn:2,f:c=>'san'},
+ {n:'Slats (senbon)',sen:1,g:'sq',cn:3,f:c=>'sen'}
+];
+const DEF=Object.assign({uon:false,ux:12,ucols:'1,1,3,3,3,3,3,3,1,1',urows:'',wood2:'walnut',accOn:false,open:false,ov:15,pg:'panel',csz:100,asp:100,grid:'tri',cols:4,rows:4,cell:50,wood:'hinoki',fwood:'hinoki',stock:900,kerf:2,allow:1.5,unit:'mm',labels:false},BASE);
+const DIMS=[['cols','Cells across',1,24,1,''],['rows','Rows',1,24,1,''],['cell','Cell side',15,200,.1,'mm'],['asp','Cell height (square)',20,500,5,'%'],['t','Strip thickness',1.5,8,.1,'mm'],['D','Lattice depth (jigumi)',4,40,.5,'mm'],['Dt','Infill depth (tsukeko)',3,40,.5,'mm'],['ov','End overhang',0,80,1,'mm'],['F','Frame width',5,60,1,'mm'],['FD','Frame depth',5,60,1,'mm']];
+const STOCK=[['stock','Stock strip length',200,3000,10,'mm'],['kerf','Saw kerf',0,5,.1,'mm'],['allow','Fitting allowance',0,10,.5,'mm']];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+let st=Object.assign({},DEF), acc={}, splits={}, cells={}, brush='asa', hist=[], sel=null, G=null;
+try{const sv=JSON.parse(localStorage.getItem('kumiko-builder-v1'));if(sv&&sv.st){st=Object.assign({},DEF,sv.st);cells=sv.cells||{};splits=sv.splits||{};acc=sv.acc||{};brush=sv.brush||brush}}catch(e){}
+const save=()=>{try{localStorage.setItem('kumiko-builder-v1',JSON.stringify({st,cells,splits,acc,brush}))}catch(e){}};
+
+/* ---------- geometry ---------- */
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]], dot=(a,b)=>a[0]*b[0]+a[1]*b[1], len=a=>Math.hypot(a[0],a[1]), nrm=a=>{const l=len(a);return[a[0]/l,a[1]/l]}, near=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])<E;
+const isOpen=()=>st.open&&st.grid==='sq';
+const parseU=t=>String(t||'').split(/[\s,;]+/).map(Number).filter(v=>isFinite(v)&&v>0).slice(0,40);
+const unitsOn=()=>st.uon&&st.grid==='sq'&&parseU(st.ucols).length>0;
+function sqLines(){if(unitsOn()){const cu=parseU(st.ucols),ru=parseU(st.urows).length?parseU(st.urows):cu,cum=a=>a.reduce((o,v)=>(o.push(o[o.length-1]+v*st.ux),o),[0]);st.cols=cu.length;st.rows=ru.length;return{xs:cum(cu),ys:cum(ru),cu,ru}}
+ const s=st.cell,sy=s*(st.asp||100)/100;return{xs:[...Array(st.cols+1)].map((_,i)=>i*s),ys:[...Array(st.rows+1)].map((_,j)=>j*sy),cu:Array(st.cols).fill(1),ru:Array(st.rows).fill(1)}}
+const fxOf=()=>({sq:[1,(st.asp||100)/100],tri:[1,SQ3/2],dia:[Math.SQRT2,Math.SQRT2]})[st.grid];
+function dimsWH(){if(st.grid==='sq'){const L=sqLines();return[L.xs[L.xs.length-1],L.ys[L.ys.length-1]]}const s=st.cell,f=fxOf();return[st.cols*s*f[0],st.rows*s*f[1]]}
+function baseCells(){
+ const s=st.cell,[W,H]=dimsWH(),out=[];
+ if(st.grid==='sq'){const L=sqLines();for(let j=0;j<L.ru.length;j++)for(let i=0;i<L.cu.length;i++){const x=L.xs[i],y=L.ys[j],cw=L.xs[i+1]-x,ch=L.ys[j+1]-y;out.push({k:`s:${i}:${j}`,i,j,cu:L.cu[i],ru:L.ru[j],up:(i+j)%2===0,v:[[x,y],[x+cw,y],[x+cw,y+ch],[x,y+ch]],poly:[[x,y],[x+cw,y],[x+cw,y+ch],[x,y+ch]],map:(u,w)=>[x+u*cw,y+w*ch]})}}
+ else if(st.grid==='dia'){const d=s*Math.SQRT2,h=d/2;for(let q=0;q<=2*st.rows;q++)for(let p=0;p<=2*st.cols;p++){if((p+q)%2)continue;const cx=p*h,cy=q*h,T=[cx,cy-h],R=[cx+h,cy],B=[cx,cy+h],L=[cx-h,cy];
+   const poly=clipRect([T,R,B,L],W,H);if(poly.length<3||area(poly)<d*d*.02)continue;
+   out.push({k:`d:${p}:${q}`,i:p,j:q,up:((p+q)/2)%2===0,v:[T,R,B,L],poly,map:(u,w)=>[T[0]+u*(R[0]-T[0])+w*(L[0]-T[0]),T[1]+u*(R[1]-T[1])+w*(L[1]-T[1])]})}}
+ else{const h=s*SQ3/2;for(let r=0;r<st.rows;r++){const ot=(r%2)/2,ob=((r+1)%2)/2;for(let k=-1;k<=st.cols;k++){
+  const T1=[(k+ot)*s,r*h],T2=[(k+1+ot)*s,r*h],B=[(k+ot+.5)*s,(r+1)*h];
+  const B1=[(k+ob)*s,(r+1)*h],B2=[(k+1+ob)*s,(r+1)*h],A=[(k+ob+.5)*s,r*h];
+  for(const [up,v] of [[false,[B,T1,T2]],[true,[A,B1,B2]]]){const xs=v.map(p=>p[0]);if(Math.min(...xs)>=W-E||Math.max(...xs)<=E)continue;
+   out.push({k:`t:${r}:${up?'u':'d'}:${k}`,up,i:k,j:r,v,poly:clipX(v,0,W),bary:v})}}}}
+ return out;
+}
+function kids(c){
+ const [W,H]=dimsWH();
+ if(st.grid==='tri'){const[v0,v1,v2]=c.v,m=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2],a=m(v0,v1),b=m(v0,v2),d=m(v1,v2);
+  return [[v0,a,b,c.up],[a,v1,d,c.up],[b,d,v2,c.up],[d,b,a,!c.up]].map((q,n)=>({k:c.k+'/'+n,up:q[3],i:c.i*2+n,j:c.j,v:q.slice(0,3),poly:clipX(q.slice(0,3),0,W)}))}
+ return [[0,0],[.5,0],[0,.5],[.5,.5]].map(([ox,oy],n)=>{const map=(u,w)=>c.map(ox+u/2,oy+w/2),v=[map(0,0),map(1,0),map(1,1),map(0,1)],i=c.i*2+(n%2),j=c.j*2+(n>>1);return{k:c.k+'/'+n,i,j,up:(i+j)%2===0,v,poly:clipRect(v,W,H),map}});
+}
+function cellTree(){const leaves=[],parents=[];const go=(c,d)=>{c.depth=d;if(splits[c.k]&&d<2){parents.push(c);for(const ch of kids(c))if(ch.poly.length>=3&&area(ch.poly)>1)go(ch,d+1)}else leaves.push(c)};for(const c of baseCells())go(c,0);return{leaves,parents}}
+function cellList(){return cellTree().leaves}
+function area(p){let a=0;for(let i=0;i<p.length;i++){const c=p[i],n=p[(i+1)%p.length];a+=c[0]*n[1]-n[0]*c[1]}return Math.abs(a)/2}
+function clipRect(poly,W,H){return clipX(clipX(poly,0,W).map(q=>[q[1],q[0]]),0,H).map(q=>[q[1],q[0]])}
+function clipX(poly,a,b){let p=poly;for(const [lim,sgn] of [[a,1],[b,-1]]){const o=[];for(let i=0;i<p.length;i++){const c=p[i],n=p[(i+1)%p.length],ci=sgn*(c[0]-lim)>=0,ni=sgn*(n[0]-lim)>=0;if(ci)o.push(c);if(ci!==ni){const t=(lim-c[0])/(n[0]-c[0]);o.push([lim,c[1]+t*(n[1]-c[1])])}}p=o}return p}
+function clipSeg(p,q,W,H){let t0=0,t1=1;const d=sub(q,p);for(const [pp,qq] of [[-d[0],p[0]],[d[0],W-p[0]],[-d[1],p[1]],[d[1],H-p[1]]]){if(Math.abs(pp)<1e-12){if(qq<-E)return null;continue}const r=qq/pp;if(pp<0){if(r>t1)return null;if(r>t0)t0=r}else{if(r<t0)return null;if(r<t1)t1=r}}
+ const a=[p[0]+t0*d[0],p[1]+t0*d[1]],b=[p[0]+t1*d[0],p[1]+t1*d[1]];return len(sub(b,a))>E?[a,b]:null}
+function triPt(c,nm){const[v0,v1,v2]=c.v;if(Array.isArray(nm))return[nm[0]*v0[0]+nm[1]*v1[0]+nm[2]*v2[0],nm[0]*v0[1]+nm[1]*v1[1]+nm[2]*v2[1]];const m=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];return{v0,v1,v2,G:[(v0[0]+v1[0]+v2[0])/3,(v0[1]+v1[1]+v2[1])/3],m01:m(v0,v1),m02:m(v0,v2),m12:m(v1,v2)}[nm]}
+function patOf(id){return PAT[st.grid].find(p=>p.id===id)||PAT[st.grid][0]}
+
+function compute(){
+ const [W,H]=dimsWH(),s=st.cell,t=st.t,strips=[],jig=[],byCell={};
+ const tr=cellTree(),cl=tr.leaves;
+ const addJ=(p,q,dir)=>{const c=clipSeg(p,q,W,H);if(c&&len(sub(c[1],c[0]))>t){const S={p:c[0],q:c[1],t,rank:-1,kind:'j',dir};jig.push(S);strips.push(S)}};
+ if(isOpen()){const o=st.ov,L=sqLines();const add=(p,q,dir)=>{const S={p,q,t,rank:-1,kind:'j',dir};jig.push(S);strips.push(S)};L.ys.forEach(y=>add([-o,y],[W+o,y],'Horizontal (yoko)'));L.xs.forEach(x=>add([x,-o],[x,H+o],'Vertical (tate)'))}
+ else if(st.grid==='sq'){const L=sqLines();L.ys.slice(1,-1).forEach(y=>addJ([0,y],[W,y],'Horizontal (yoko)'));L.xs.slice(1,-1).forEach(x=>addJ([x,0],[x,H],'Vertical (tate)'))}
+ else if(st.grid==='dia'){const d=s*Math.SQRT2;for(let k=-Math.ceil(H/d)-1;k<=st.cols+1;k++)addJ([(k+.5)*d,0],[(k+.5)*d+H,H],'Diagonal ↘');for(let k=0;k<=st.cols+Math.ceil(H/d)+1;k++)addJ([(k+.5)*d,0],[(k+.5)*d-H,H],'Diagonal ↙')}
+ else{const h=s*SQ3/2;for(let r=1;r<st.rows;r++)addJ([0,r*h],[W,r*h],'Horizontal (yoko)');const dx=H/SQ3,n=Math.ceil(dx/s)+1;
+  for(let j=-n;j<=st.cols+1;j++)addJ([j*s,0],[j*s+dx,H],'Diagonal ↘');for(let j=0;j<=st.cols+n;j++)addJ([j*s,0],[j*s-dx,H],'Diagonal ↙')}
+ for(const c of tr.parents){byCell[c.k]=[];const segs=st.grid==='tri'?(()=>{const[v0,v1,v2]=c.v,m=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];const a=m(v0,v1),b=m(v0,v2),d=m(v1,v2);return[[a,b],[b,d],[d,a]]})():[[c.map(0,.5),c.map(1,.5)],[c.map(.5,0),c.map(.5,1)]];
+  for(const [p,q] of segs){const cc=clipSeg(p,q,W,H);if(!cc||len(sub(cc[1],cc[0]))<t*1.5)continue;const S={p:cc[0],q:cc[1],t,rank:-.6+.05*c.depth,kind:'t',cell:c.k,pat:'div',role:'Divider'};byCell[c.k].push(S);strips.push(S)}}
+ for(const c of cl){const pid=cells[c.k]||'none',pat=patOf(pid);byCell[c.k]=[];
+  for(const [si,sg] of pat.s.entries()){let p,q,rk,h0=0,h1=0;if(st.grid!=='tri'){p=c.map(sg[0],sg[1]);q=c.map(sg[2],sg[3]);rk=sg[4];h0=sg[5]||0;h1=sg[6]||0}else{p=triPt(c,sg[0]);q=triPt(c,sg[1]);rk=sg[2]}
+   const cc=clipSeg(p,q,W,H);if(!cc||len(sub(cc[1],cc[0]))<t*1.5)continue;if(!near(cc[0],p))h0=0;if(!near(cc[1],q))h1=0;const S={p:cc[0],q:cc[1],t,rank:rk,kind:'t',cell:c.k,pat:pid,acc:!!acc[c.k],role:pat.r?pat.r[si]:'',h0,h1};byCell[c.k].push(S);strips.push(S)}}
+ for(const k in byCell){const L=byCell[k];L.forEach(S=>S.lapsT=[]);for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const A=L[i],B=L[j],r=sub(A.q,A.p),d=sub(B.q,B.p),den=r[0]*d[1]-r[1]*d[0];if(Math.abs(den)<1e-9)continue;const v=sub(B.p,A.p),ta=(v[0]*d[1]-v[1]*d[0])/den,tb=(v[0]*r[1]-v[1]*r[0])/den,la=len(r),lb=len(d);if(ta*la>t&&(1-ta)*la>t&&tb*lb>t&&(1-tb)*lb>t){const ang=Math.acos(Math.abs(dot(r,d))/la/lb)*180/Math.PI;A.lapsT.push({u:ta*la,ang,top:true});B.lapsT.push({u:tb*lb,ang,top:false})}}}
+ for(const S of strips){S.L=len(sub(S.q,S.p));S.a=nrm(sub(S.q,S.p));S.e0=endCut(S,S.p,S.a,W,H,jig,byCell,S.h0);S.e1=endCut(S,S.q,[-S.a[0],-S.a[1]],W,H,jig,byCell,S.h1);finish(S)}
+ return{W,H,cl,strips,jig,tsu:strips.filter(x=>x.kind==='t')};
+}
+const NS=20;
+function endCut(S,P,a,W,H,jig,byCell,hint){
+ const w=[-a[1],a[0]],C=[];
+ const face=(n,c,d)=>{const an=dot(a,n);if(an<=1e-6)return;const dup=C.find(o=>Math.abs(o.n[0]-n[0])<1e-6&&Math.abs(o.n[1]-n[1])<1e-6&&Math.abs(o.c-c)<1e-6);if(dup){if(!d||(dup.d&&dot(dup.d,d)<-.9))dup.d=null;C.push({n:[0,0],c:0,skip:1});return}C.push({n,c,d,ang:Math.asin(Math.min(1,an))*180/Math.PI})};
+ if(!isOpen()){if(Math.abs(P[0])<E)face([1,0],0);if(Math.abs(P[0]-W)<E)face([-1,0],0);if(Math.abs(P[1])<E)face([0,1],0);if(Math.abs(P[1]-H)<E)face([0,-1],0)}
+ let others=S.kind==='j'?jig:jig.concat(byCell[S.cell]||[]);if(S.kind==='t'){const ps=S.cell.split('/');for(let i=1;i<ps.length;i++)others=others.concat(byCell[ps.slice(0,i).join('/')]||[])}
+ for(const O of others){if(O===S)continue;const dO=nrm(sub(O.q,O.p));
+  const atP=near(P,O.p),atQ=near(P,O.q);
+  const recv=(half)=>{let n=[-dO[1],dO[0]];if(dot(n,a)<0)n=[-n[0],-n[1]];if(dot(n,a)>1e-6){face(n,O.t/2,half);if(half&&C.length)C[C.length-1].ext=O.t*.5+1e-3}};
+  if(atP||atQ){const d=atP?dO:[-dO[0],-dO[1]];
+   if(S.kind==='j'){const hS=S.dir==='Horizontal (yoko)',hO=O.dir==='Horizontal (yoko)';if(hS&&!hO)continue;if(hO&&!hS){recv(d);continue}}
+   if(S.kind==='t'&&O.rank<S.rank)recv(d);
+   else if(O.rank===S.rank){const hO=atP?O.h0:O.h1,cr=a[0]*d[1]-a[1]*d[0],rot=(v,deg)=>{const r=deg*Math.PI/180,c=Math.cos(r),s2=Math.sin(r);return[v[0]*c-v[1]*s2,v[0]*s2+v[1]*c]};let n;
+    if(Math.abs(cr)>1e-6&&(hint||hO)){const sg=Math.sign(cr),bd=hint?rot(a,sg*hint):rot(d,-sg*hO);n=[-bd[1],bd[0]];if(dot(n,a)<0)n=[-n[0],-n[1]]}
+    else{const m=[a[0]+d[0],a[1]+d[1]];if(len(m)<1e-6)n=a;else{const b=nrm(m);n=nrm([a[0]-dot(a,b)*b[0],a[1]-dot(a,b)*b[1]])}}face(n,0)}
+   continue}
+  if(S.kind==='t'&&O.rank<=S.rank){const v=sub(P,O.p),tt=dot(v,dO),Lo=len(sub(O.q,O.p));if(tt>E&&tt<Lo-E&&Math.abs(v[0]*dO[1]-v[1]*dO[0])<E)recv(null)}
+ }
+ const res=[];for(let i=0;i<=NS;i++){const e=-S.t/2+S.t*i/NS;let best=-Infinity,id=-1;
+  C.forEach((c,ci)=>{if(c.skip)return;const an=dot(a,c.n);const u=(c.c-e*dot(w,c.n))/an;if(c.d){const X=[a[0]*u+w[0]*e,a[1]*u+w[1]*e];if(dot(X,c.d)<-(c.ext||1e-4))return}if(u>best){best=u;id=ci}});
+  if(id<0)best=0;res.push({e,u:best,id})}
+ const ids=[];res.forEach(r=>{if(r.id>=0&&ids[ids.length-1]!==r.id)ids.push(r.id)});
+ const angs=ids.map(i=>C[i].ang);
+ const uc=res[NS/2].u,cave=ids.length===2&&uc>Math.max(res[0].u,res[NS].u)-1e-6;
+ return{res,angs,P,a,w,cave};
+}
+const rd=(x,n=1)=>Math.round(x*10**n)/10**n;
+function endDesc(angs,cave){if(!angs.length)return'square';if(angs.length===1)return Math.abs(angs[0]-90)<.05?'square':rd(angs[0])+'°';if(angs.length===2)return angs.map(x=>rd(x)+'°').sort().join(' / ')+(cave?' birdsmouth':' point');return angs.map(x=>rd(x)+'°').join(' / ')}
+function finish(S){
+ const u0=S.e0.res,u1=S.e1.res;
+ S.tip=S.L-Math.min(...u0.map(r=>r.u))-Math.min(...u1.map(r=>r.u));
+ const eA=S.L-u0[NS].u-u1[0].u,eB=S.L-u0[0].u-u1[NS].u;S.edges=[Math.max(eA,eB),Math.min(eA,eB)];
+ const pts=[];u0.forEach(r=>pts.push([S.p[0]+S.a[0]*r.u+S.e0.w[0]*r.e,S.p[1]+S.a[1]*r.u+S.e0.w[1]*r.e]));
+ u1.forEach(r=>pts.push([S.q[0]-S.a[0]*r.u+S.e1.w[0]*r.e,S.q[1]-S.a[1]*r.u+S.e1.w[1]*r.e]));
+ S.poly=pts;S.d0=endDesc(S.e0.angs,S.e0.cave);S.d1=endDesc(S.e1.angs,S.e1.cave);S.tip0=Math.min(...u0.map(r=>r.u));
+ if(S.lapsT){let l=S.lapsT.map(x=>x.u-S.tip0).sort((a,b)=>a-b);const rv=l.map(x=>S.tip-x).reverse();if(rv.length&&rv[0]<l[0]-.01)l=rv;S.laps=l}else S.laps=[];
+}
+function notches(S,jig){const out=[];for(const O of jig){if(O===S)continue;const d=sub(O.q,O.p),r=sub(S.q,S.p),den=r[0]*d[1]-r[1]*d[0];if(Math.abs(den)<1e-9)continue;const v=sub(O.p,S.p),tS=(v[0]*d[1]-v[1]*d[0])/den,tO=(v[0]*r[1]-v[1]*r[0])/den;if(tS>1e-6&&tS<1-1e-6&&tO>1e-6&&tO<1-1e-6){const pos=tS*S.L-S.tip0;if(!out.some(x=>Math.abs(x-pos)<.01))out.push(pos)}}out.sort((a,b)=>a-b);const rev=out.map(x=>S.tip-x).reverse();S.nrev=!!(rev.length&&rev[0]<out[0]-.01);return S.nrev?rev:out}
+
+/* ---------- formatting ---------- */
+const fm=mm=>st.unit==='in'?(mm/25.4).toFixed(3)+'″':rd(mm,1).toFixed(1)+' mm';
+const fmS=mm=>st.unit==='in'?(mm/25.4).toFixed(3):rd(mm,1).toFixed(1);
+
+/* ---------- render ---------- */
+function render(){
+ G=compute();const {W,H,cl,strips,jig,tsu}=G,F=st.F,s=st.cell;
+ // group jigumi
+ const jg=new Map();for(const S of jig){S.notch=notches(S,jig);const key=[S.dir,rd(S.tip),S.notch.length,rd(S.notch[0]||0),[S.d0,S.d1].sort().join('|')].join('#');if(!jg.has(key))jg.set(key,{S,list:[]});jg.get(key).list.push(S)}
+ const jgs=[...jg.values()].sort((a,b)=>a.S.dir.localeCompare(b.S.dir)||b.S.tip-a.S.tip);jgs.forEach((g,i)=>g.list.forEach(S=>S.mark='J'+(i+1)));
+ const tg=new Map();for(const S of tsu){const key=[rd(S.tip),rd(S.edges[0]),rd(S.edges[1]),[S.d0,S.d1].sort().join('|'),S.laps.map(x=>rd(x)).join(','),S.acc?'A':'',S.role||''].join('#');if(!tg.has(key))tg.set(key,{S,list:[],pats:new Set()});const g=tg.get(key);g.list.push(S);g.pats.add((S.pat==='div'?'Cell divider':patOf(S.pat).n)+(S.acc?', in '+WOOD[st.wood2].n.split(' (')[0].toLowerCase():''))}
+ const tgs=[...tg.values()].sort((a,b)=>a.S.rank-b.S.rank||b.S.tip-a.S.tip);tgs.forEach((g,i)=>g.list.forEach(S=>S.mark='T'+(i+1)));
+ G.jgs=jgs;G.tgs=tgs;
+ drawFig();drawStats();drawTables();drawPieces();drawSide();save();syncUI();
+}
+function pts(p){return p.map(q=>rd(q[0],2)+','+rd(q[1],2)).join(' ')}
+const mix=(a,b,p)=>{const h=x=>[1,3,5].map(i=>parseInt(x.slice(i,i+2),16));const A=h(a),B=h(b);return'#'+A.map((v,i)=>Math.round(v*p+B[i]*(1-p)).toString(16).padStart(2,'0')).join('')};
+function figBox(){const {W,H}=G,F=isOpen()?st.ov:st.F,pad=F+4;return[-pad,-pad,W+2*pad,H+2*pad]}
+function figInner(ex){
+ const op=isOpen(),{W,H,strips,jig,tsu}=G,F=op?st.ov:st.F,wood=WOOD[st.wood],fw=WOOD[st.fwood];
+ const dark=c=>mix(c,'#3a2412',.72),paper=ex?'#fffdf7':'var(--paper)',ink=ex?'#1a1c1e':'var(--ink)';
+ let h=`<defs><linearGradient id="fg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${fw.c}"/><stop offset="1" stop-color="${dark(fw.c)}"/></linearGradient></defs>`;
+ if(!op){h+=`<rect x="${-F}" y="${-F}" width="${W+2*F}" height="${H+2*F}" fill="url(#fg)" rx="1"/>`;
+  h+=`<polygon points="${-F},${-F} 0,0 ${W},0 ${W+F},${-F}" fill="rgba(255,255,255,.12)"/><polygon points="${-F},${H+F} 0,${H} ${W},${H} ${W+F},${H+F}" fill="rgba(0,0,0,.12)"/>`;
+  h+=`<path d="M${-F},${-F}L0,0M${W+F},${-F}L${W},0M${-F},${H+F}L0,${H}M${W+F},${H+F}L${W},${H}" stroke="rgba(40,25,10,.35)" stroke-width="0.25"/>`}
+ h+=`<rect x="0" y="0" width="${W}" height="${H}" fill="${paper}"/>`;
+ const hi=S=>!ex&&sel&&S.mark===sel;
+ h+=`<g fill="none" stroke="${dark(wood.c)}" stroke-width="0.5">${jig.map(S=>`<polygon points="${pts(S.poly)}"/>`).join('')}</g>`;
+ h+=`<g>${jig.map(S=>`<polygon points="${pts(S.poly)}" fill="${hi(S)?'var(--acc)':wood.c}"/>`).join('')}</g>`;
+ h+=`<g stroke="${dark(wood.c)}" stroke-width="0.3">${tsu.map(S=>`<polygon points="${pts(S.poly)}" fill="${hi(S)?'var(--acc)':S.acc?WOOD[st.wood2].c:mix(wood.c,'#ffffff',.88)}"/>`).join('')}</g>`;
+ if(ex?ex==='labels':st.labels){const fs=Math.max(2.2,st.cell*.075);h+=`<g font-family="Inter,Helvetica,Arial,sans-serif" font-size="${fs}" font-weight="600" text-anchor="middle" dominant-baseline="central" pointer-events="none" fill="${ink}" style="paint-order:stroke;stroke:${paper};stroke-width:${fs*.35}px">`;
+  for(const S of strips){if(S.tip<fs*2.2)continue;const m=[(S.p[0]+S.q[0])/2,(S.p[1]+S.q[1])/2];h+=`<text x="${rd(m[0],2)}" y="${rd(m[1],2)}">${S.mark}</text>`}h+='</g>'}
+ return h;
+}
+function drawFig(){
+ const sv=$('#fig');sv.setAttribute('viewBox',figBox().join(' '));
+ sv.innerHTML=figInner(false)+`<g>${G.cl.map(c=>`<polygon class="cell" data-k="${c.k}" points="${pts(c.poly)}"/>`).join('')}</g>`;
+}
+function drawStats(){
+ const {W,H,strips,jig,tsu}=G,F=st.F,mat=materials();
+ const it=[[`${fmS(W)} × ${fmS(H)}`,'Inner opening, '+(st.unit==='in'?'in':'mm')],(isOpen()?[`${fmS(W+2*st.ov)} × ${fmS(H+2*st.ov)}`,'Overall, ends included']:[`${fmS(W+2*F)} × ${fmS(H+2*F)}`,'Outside of frame']),[jig.length,'Lattice strips (jigumi)'],[tsu.length,'Infill pieces (tsukeko)'],[rd(mat.lin/1000,2)+' m','Strip length in total'],[mat.nJ+mat.nT,`Stock strips of ${fmS(st.stock)}`],[Math.round(mat.g)+' g','Weight, about']];
+ $('#stats').innerHTML=it.map(x=>`<div><b>${esc(x[0])}</b><span>${esc(x[1])}</span></div>`).join('');
+}
+function materials(){
+ const {W,H,jig,tsu}=G,a=st.allow,k=st.kerf;
+ const pack=list=>{const bins=[];list.map(S=>S.tip+a).sort((x,y)=>y-x).forEach(l=>{if(l>st.stock){bins.push(l);return}const b=bins.findIndex(r=>r+k+l<=st.stock);if(b>=0)bins[b]+=k+l;else bins.push(l)});return bins.length};
+ const tA=tsu.filter(S=>S.acc),tN=tsu.filter(S=>!S.acc),lj=jig.reduce((s,S)=>s+S.tip,0),lt=tN.reduce((s,S)=>s+S.tip,0),la=tA.reduce((s,S)=>s+S.tip,0);
+ const va=la*st.t*st.Dt/1000,vol=(lj*st.t*st.D+lt*st.t*st.Dt)/1000,fv=isOpen()?0:(2*(W+2*st.F)+2*(H+2*st.F))*st.F*st.FD/1000;
+ return{nJ:pack(jig),nT:pack(tN)+pack(tA),nTn:pack(tN),nA:pack(tA),nAp:tA.length,lin:lj+lt+la,lj,lt,la,va,vol,fv,g:vol*WOOD[st.wood].d+va*WOOD[st.wood2].d+fv*WOOD[st.fwood].d};
+}
+function row(cells,attrs=''){return`<tr ${attrs}>${cells.map(c=>`<td${c[1]?` class="${c[1]}"`:''}>${c[0]}</td>`).join('')}</tr>`}
+function drawTables(){
+ const {W,H,jgs,tgs}=G,F=st.F;
+ $('#cutLead').textContent=`Section of every strip: ${fm(st.t)} thick (the face you see) × ${fm(st.D)} deep for the lattice (jigumi), ${fm(st.Dt)} for the infill (tsukeko). Lengths are finished sizes; the allowance is only used for stock.`;
+ $('#tFrame').innerHTML=isOpen()?`<tbody><tr><td>No frame: the outer strips are lattice strips (jigumi) too (listed below), crossing in half-laps at the corners. Every strip end runs <span class="num">${fm(st.ov)}</span> past the last crossing.</td></tr></tbody>`:`<thead><tr><th>Part</th><th class="r">Qty</th><th class="r">Length (outside)</th><th class="r">Inside</th><th>Section</th><th>Ends</th></tr></thead><tbody>`+
+  row([['Top and bottom rail'],['2','r num'],[fm(W+2*F),'r num'],[fm(W),'r num'],[`<span class="num">${fmS(F)} × ${fmS(st.FD)}</span>`],['45° mitres, or add tenon length']])+
+  row([['Stile (side)'],['2','r num'],[fm(H+2*F),'r num'],[fm(H),'r num'],[`<span class="num">${fmS(F)} × ${fmS(st.FD)}</span>`],['45° mitres, or add tenon length']])+'</tbody>';
+ $('#tJig').innerHTML=`<thead><tr><th>Mark</th><th class="r">Qty</th><th>Direction</th><th class="r">Length</th><th class="r">Notches</th><th class="r">First notch</th><th class="r">Then every</th><th>Notch cut</th><th>Ends</th></tr></thead><tbody>`+
+  (jgs.length?jgs.map(g=>{const S=g.S,n=S.notch,sp=n.length>1?n[1]-n[0]:0,even=n.every((x,i)=>!i||Math.abs(x-n[i-1]-sp)<.05);
+   const ends=S.d0===S.d1?S.d0:S.d0+' · '+S.d1;
+   return row([[`<span class="mk">${S.mark}</span>`],[g.list.length,'r num'],[esc(S.dir)],[fm(S.tip),'r num'],[n.length,'r num'],[n.length?fm(n[0]):'–','r num'],[n.length>1?(even?fm(sp):'uneven: '+n.map(x=>fmS(x)).join(', ')):'–',n.length>1&&!even?'':'r num'],[n.length?esc(notchSpec(S).txt):'–'],[esc(ends)]],`data-m="${S.mark}" class="${sel===S.mark?'on':''}"`)}).join(''):'<tr><td colspan="9">One cell only, so no lattice strips: the infill fits straight into the frame.</td></tr>')+'</tbody>';
+ $('#tTsu').innerHTML=`<thead><tr><th>Mark</th><th>Part</th><th class="r">Qty</th><th class="r">Length</th><th class="r">Long edge</th><th class="r">Short edge</th><th>End A</th><th>End B</th><th>Half-laps</th><th>Used in</th></tr></thead><tbody>`+
+  (tgs.length?tgs.map(g=>{const S=g.S;return row([[`<span class="mk">${S.mark}</span>`],[esc(S.role||'–')],[g.list.length,'r num'],[fm(S.tip),'r num'],[fm(S.edges[0]),'r num'],[fm(S.edges[1]),'r num'],[esc(S.d0)],[esc(S.d1)],[S.laps.length?S.laps.length+' at '+S.laps.map(x=>fmS(x)).join(', '):'–'],[esc([...g.pats].join(', '))]],`data-m="${S.mark}" class="${sel===S.mark?'on':''}"`)}).join(''):'<tr><td colspan="10">No infill yet. Pick a pattern above the drawing and paint some cells.</td></tr>')+'</tbody>';
+}
+function notchSpec(S){const t=st.t,D=st.D;
+ if(st.grid!=='tri'){const back=/yoko|↙/.test(S.dir);return{w:t,wf:t,txt:`${fmS(t)} wide × ${fmS(D/2)} deep, from the ${back?'back':'front'}`}}
+ const w60=t/Math.sin(Math.PI/3),wf=w60+t/Math.tan(Math.PI/3);
+ if(S.dir==='Horizontal (yoko)')return{w:w60,wf,txt:`${fmS(2*D/3)} deep from the top; ${fmS(w60)} wide on the centreline, ${fmS(wf)} at the faces (clears both diagonals)`};
+ if(S.dir==='Diagonal ↘')return{w:w60,wf:w60,txt:`${fmS(D/3)} deep from the top and ${fmS(D/3)} from the bottom, ${fmS(w60)} wide, walls at 60°`};
+ return{w:w60,wf,txt:`${fmS(2*D/3)} deep from the bottom; ${fmS(w60)} wide on the centreline, ${fmS(wf)} at the faces`}}
+function pieceLocal(S){const P=S.p,a=S.a,w=[-a[1],a[0]];return S.poly.map(q=>{const d=sub(q,P);return[dot(d,a)-S.tip0,dot(d,w)]})}
+function pieceSVG(S,Wp){
+ const m=14,loc=pieceLocal(S),L=S.tip,sc=Math.min((Wp-2*m)/L,46/S.t),h=S.t*sc,top=30,Hp=top+h+28,X=x=>m+x*sc,Y=y=>top+h/2-y*sc;
+ const wood=S.kind==='j'?WOOD[st.wood].c:S.acc?WOOD[st.wood2].c:mix(WOOD[st.wood].c,'#ffffff',.88);
+ let g=`<polygon points="${loc.map(p=>rd(X(p[0]),2)+','+rd(Y(p[1]),2)).join(' ')}" fill="${wood}" stroke="currentColor" stroke-width="1"/>`;
+ const band=(x,bw)=>`<rect x="${rd(X(x-bw/2),2)}" y="${rd(top,2)}" width="${rd(Math.max(1.5,bw*sc),2)}" height="${rd(h,2)}" fill="currentColor" fill-opacity=".28"/>`;
+ if(S.kind==='j'){const ns=notchSpec(S);for(const x of S.notch)g+=band(S.nrev?S.tip-x:x,ns.w)}
+ else for(const l of S.lapsT||[])g+=band(l.u-S.tip0,st.t/Math.sin(l.ang*Math.PI/180));
+ g+=`<path d="M${X(0)},${top-14}v8M${X(L)},${top-14}v8M${X(0)},${top-10}H${X(L)}" stroke="currentColor" stroke-width=".8" fill="none" opacity=".6"/><text x="${(X(0)+X(L))/2}" y="${top-15}" text-anchor="middle" class="dim">${esc(fm(S.tip))}</text>`;
+ const two=(S.d0.length+S.d1.length)*6.6+20>X(L)-X(0)+2*m;g+=`<text x="${X(0)}" y="${top+h+18}">A: ${esc(S.d0)}</text><text x="${two?X(0):X(L)}" y="${top+h+(two?34:18)}" text-anchor="${two?'start':'end'}">B: ${esc(S.d1)}</text>`;
+ return`<svg viewBox="0 0 ${Wp} ${Hp+(two?16:0)}" aria-hidden="true">${g}</svg>`;
+}
+function drawPieces(){
+ const card=(S,n,title,sub,long)=>`<div class="pc${long?' long':''}${sel===S.mark?' on':''}" data-m="${S.mark}"><b><span class="mk">${S.mark}</span> ${esc(title)}</b> <span class="sub">× ${n}</span>${pieceSVG(S,long?900:300)}<p class="sub">${sub}</p></div>`;
+ $('#pieces').innerHTML=G.jgs.map(g=>{const S=g.S;return card(S,g.list.length,'Lattice (jigumi), '+S.dir,`Notches: ${esc(notchSpec(S).txt)}.`,true)}).join('')+
+  G.tgs.map(g=>{const S=g.S;return card(S,g.list.length,(S.role||'Infill piece')+', '+[...g.pats].join(', '),S.laps.length?`Half-laps ${fmS(st.Dt/2)} deep at ${S.laps.map(x=>fmS(x)).join(', ')} from the tip.`:'',S.tip>140)}).join('');
+}
+function drawSide(){
+ const {tsu,jig,jgs,tgs}=G,set=new Set();
+ for(const S of tsu.concat(jig))for(const a of S.e0.angs.concat(S.e1.angs))if(Math.abs(a-90)>.05)set.add(rd(a,1));
+ const angs=[...set].sort((a,b)=>a-b);
+ $('#angles').innerHTML=angs.length?angs.map(a=>`<span class="num">${a}°</span>`).join('')+'<span class="num">90°</span>':'<span>90° only — all square cuts</span>';
+ const spl=Object.keys(splits).length?`<p style="margin:12px 0 0;font-weight:600">Split cells</p><ol class="order"><li>${st.grid==='tri'?'Fit the three divider pieces joining the edge midpoints (mitred at the corners), making four small triangles.':'Fit the two divider pieces as a half-lapped cross, making four small cells.'} They behave like a smaller lattice.</li><li>Then fill the small cells like any other.</li></ol>`:'';
+ const used=[...new Set(Object.values(cells))].filter(id=>id!=='none').map(patOf).filter(p=>p.o);
+ $('#order').innerHTML=spl+(used.length?used.map(p=>`<p style="margin:12px 0 0;font-weight:600">${esc(p.n)}</p><ol class="order">${p.o.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`).join(''):'');
+ const m=materials(),mm3=v=>rd(v,1)+' cm³';
+ $('#matl').innerHTML=[['Lattice strips (jigumi)',`${jig.length} pieces, ${rd(m.lj/1000,2)} m → ${m.nJ} × ${fmS(st.stock)} stock at ${fmS(st.t)} × ${fmS(st.D)}`],['Infill pieces (tsukeko)',`${tsu.length-m.nAp} pieces, ${rd(m.lt/1000,2)} m → ${m.nTn} × ${fmS(st.stock)} stock at ${fmS(st.t)} × ${fmS(st.Dt)}`],...(m.nAp?[['Accent infill pieces',`${m.nAp} pieces in ${WOOD[st.wood2].n}, ${rd(m.la/1000,2)} m → ${m.nA} × ${fmS(st.stock)} stock at ${fmS(st.t)} × ${fmS(st.Dt)}`]]:[]),['Strip volume',mm3(m.vol)+' of '+WOOD[st.wood].n+(m.nAp?', '+mm3(m.va)+' of '+WOOD[st.wood2].n:'')],['Frame volume',mm3(m.fv)+' of '+WOOD[st.fwood].n],['Weight, about',Math.round(m.g)+' g (air-dry densities)']].map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('');
+ $('#steps').innerHTML=[
+  `<b>Prepare the strips.</b> Rip ${m.nJ+m.nT} strips about 1 mm oversize from one quarter-sawn, knot-free board so the colour and movement match. Plane them to exactly ${fm(st.t)} thick and ${fm(st.D)} deep on a planing sled, with a Japanese plane (kanna) or a block plane on a stop. Consistent thickness matters more than the exact number.`,
+  jig.length?`<b>Mark the lattice strips (jigumi) in bundles.</b> Clamp all strips of one mark together, square the ends, and knife the notch walls across the whole bundle from the positions in the cut list${st.grid==='tri'?'; for the diagonals use a 60° marking block':st.grid==='dia'?'; the strips meet the frame at 45°, so cut their ends on a mitre block':''}. Cutting them as a gang keeps every crossing in line.`:'<b>No lattice strips needed.</b> With a single cell the infill fits straight into the frame.',
+  jig.length?`<b>Cut the notches.</b> Saw the walls with a fine back saw (dozuki) just inside the knife lines, then pare the waste to depth with a narrow chisel, working in from both faces. Check with an offcut: a joint should press together with thumb pressure, not a mallet.`:'',
+  isOpen()?`<b>No frame.</b> The outer strips are ordinary lattice strips, half-lapped at the corners like every other crossing. Leave the ends ${fm(st.ov)} proud, cut them square, and soften the arrises with a light chamfer.`:`<b>Make the frame.</b> Cut the rails and stiles to the frame list; mitre or tenon the corners${jig.length?' and cut shallow mortises or a groove to take the lattice ends':''}. Dry-fit the lattice into the frame before gluing the frame only.`,
+  tsu.length?`<b>Fit the infill pieces (tsukeko).</b> Cut each piece ${fm(st.allow)} long, then plane its ends on an angle jig set to the angles listed above, testing in place until it springs in tight. Work pattern by pattern in the fitting order. Traditionally no glue is used; the tension holds everything.`:'',
+  `<b>Finish.</b> Kumiko is usually left bare; a light pass with a sharp plane is the finish. If you want protection, a thin wipe of oil or shellac before final assembly keeps it out of the joints.`
+ ].filter(Boolean).map(x=>`<li>${x}</li>`).join('');
+}
+function syncUI(){
+ document.querySelectorAll('#gridSeg .chip').forEach(b=>b.setAttribute('aria-pressed',b.dataset.g===st.grid));
+ document.querySelectorAll('#unitSeg .chip').forEach(b=>b.setAttribute('aria-pressed',b.dataset.u===st.unit));
+ $('#labels').setAttribute('aria-pressed',st.labels);
+ for(const d of DIMS.concat(STOCK)){const el=$('#f_'+d[0]);if(el&&document.activeElement!==el)el.value=st[d[0]]}
+ const af=$('#f_asp');if(af)af.closest('.fld').style.display=st.grid==='sq'?'':'none';
+ const un=unitsOn(),sqg=st.grid==='sq';$('#uSeg').style.display=sqg?'':'none';$('#ubox').style.display=sqg&&st.uon?'':'none';document.querySelectorAll('#uSeg .chip').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.u2==='1')===!!(st.uon&&sqg)));['cols','rows','cell','asp'].forEach(k=>{const e=$('#f_'+k);if(e&&un)e.closest('.fld').style.display='none';else if(e&&k!=='asp')e.closest('.fld').style.display=''});if(un)$('#f_asp').closest('.fld').style.display='none';
+ for(const k of ['ux','ucols','urows']){const e=$('#f_'+k);if(document.activeElement!==e)e.value=st[k]}
+ const op=isOpen();$('#f_ov').closest('.fld').style.display=op?'':'none';['F','FD'].forEach(k=>$('#f_'+k).closest('.fld').style.display=op?'none':'');
+ $('#openSeg').style.display=st.grid==='sq'?'':'none';document.querySelectorAll('#openSeg .chip').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.open==='1')===!!st.open));
+ $('#wood').value=st.wood;$('#fwood').value=st.fwood;$('#wood2').value=st.wood2;$('#accOn').setAttribute('aria-pressed',!!st.accOn);$('#woodNote').textContent=WOOD[st.wood].note;
+ drawBrushes();
+}
+function icon(p){
+ let segs;const S=40,m=5;
+ if(st.grid==='sq'){segs=p.s.map(g=>[g[0],g[1],g[2],g[3]]);var frame=`<rect x="${m}" y="${m}" width="${S-2*m}" height="${S-2*m}"/>`;var mp=(u,v)=>[m+u*(S-2*m),m+v*(S-2*m)]}
+ else if(st.grid==='dia'){segs=p.s.map(g=>[g[0],g[1],g[2],g[3]]);const h=S/2-3;var frame=`<polygon points="${S/2},${S/2-h} ${S/2+h},${S/2} ${S/2},${S/2+h} ${S/2-h},${S/2}"/>`;var mp=(u,v)=>[S/2+(u-v)*h,S/2-h+(u+v)*h]}
+ else{const h=(S-2*m)*SQ3/2,y0=(S-h)/2,c={v:[[S/2,y0],[m,y0+h],[S-m,y0+h]]};segs=p.s.map(g=>[...triPt(c,g[0]),...triPt(c,g[1])]);var frame=`<polygon points="${pts(c.v)}"/>`;var mp=(u,v)=>[u,v]}
+ return`<svg viewBox="0 0 ${S} ${S}" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">${frame}<g stroke-width="1.6">${segs.map(g=>{const a=mp(g[0],g[1]),b=mp(g[2],g[3]);return`<line x1="${rd(a[0],2)}" y1="${rd(a[1],2)}" x2="${rd(b[0],2)}" y2="${rd(b[1],2)}"/>`}).join('')}</g></g></svg>`;
+}
+function drawBrushes(){
+ if(brush[0]!=='_'&&!PAT[st.grid].some(p=>p.id===brush))brush=PAT[st.grid][1].id;
+ const tri=st.grid==='tri',sp={s:tri?[[[.5,.5,0],[.5,0,.5],0],[[.5,0,.5],[0,.5,.5],0],[[0,.5,.5],[.5,.5,0],0]]:st.grid==='dia'?[[0,.5,1,.5],[.5,0,.5,1]]:[[0,.5,1,.5],[.5,0,.5,1]]};
+ $('#brushes').innerHTML=PAT[st.grid].map(p=>`<button class="chip" data-b="${p.id}" aria-pressed="${p.id===brush}">${icon(p)}${esc(p.n)}</button>`).join('')+
+ `<button class="chip" data-b="_split" aria-pressed="${brush==='_split'}" title="Click a cell to divide it into four smaller cells">${icon(sp)}Split into 4</button><button class="chip" data-b="_merge" aria-pressed="${brush==='_merge'}" title="Click a small cell to join it back into its parent">${icon({s:[]})}Merge back</button>`;
+}
+function snapshot(){hist.push(JSON.stringify({st,cells,splits,acc}));if(hist.length>60)hist.shift()}
+function applyPreset(P){
+ snapshot();const keep0={wood:st.wood,fwood:st.fwood,unit:st.unit,stock:st.stock,kerf:st.kerf,allow:st.allow,labels:st.labels,pg:st.pg,csz:st.csz,wood2:st.wood2,accOn:st.accOn};
+ const keep=Object.assign({},keep0);for(const k in P.p)delete keep[k];st=Object.assign({},DEF,BASE,P.p,keep);cells={};
+ if(P.cn){Object.assign(st,THIN,{grid:P.g});const fx=fxOf(),inner=st.csz-2*st.F;st.cols=P.cn;st.cell=rd(inner/(P.cn*fx[0]),1);st.rows=P.sen?1:Math.max(1,Math.round(inner/(st.cell*fx[1])));if(P.sen){st.asp=rd(100*inner/st.cell,0)}
+  const [W,H]=dimsWH();$('#fitNote').textContent=`${P.n} coaster: outside ${rd(W+2*st.F)} × ${rd(H+2*st.F)} mm, strips ${st.t} × ${st.D} mm.`+(Math.abs(H-W)>.5?' Triangle rows come in fixed steps, so this one is not quite square; widen the top and bottom rails to square it up.':'')}
+ acc={};splits={};if(P.split)for(const c of baseCells())if(P.split(c))splits[c.k]=true;
+ const cl=cellList(),[W,H]=dimsWH();let ctr=[W/2,H/2];
+ if(st.grid==='tri'){const h=st.cell*SQ3/2,r=Math.round(st.rows/2),off=(r%2)/2;const k=Math.round(W/2/st.cell-off);ctr=[(k+off)*st.cell,r*h]}
+ for(const c of cl){cells[c.k]=P.f(c,ctr);if(P.acc&&P.acc(c))acc[c.k]=true}
+ brush=Object.values(cells).find(x=>x!=='none')||brush;sel=null;render();
+}
+
+/* ---------- controls ---------- */
+const drawPresets=()=>{const co=st.pg==='coaster';$('#presets').innerHTML=(st.pg==='book'?BOOK:co?COASTERS:PRESETS).map((p,i)=>`<button class="chip" data-p="${i}">${esc(p.n)}</button>`).join('');
+ $('#cszBar').innerHTML=co?'<span style="font-size:14px;margin-right:2px">Size, mm</span>'+[90,100,110,120].map(v=>`<button class="chip" style="padding:4px 9px" data-cs="${v}" aria-pressed="${st.csz===v}">${v}</button>`).join(''):'';
+ document.querySelectorAll('#pgSeg .chip').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pg===(st.pg||'panel')))};
+let lastCo=null;
+$('#pgSeg').addEventListener('click',e=>{const b=e.target.closest('[data-pg]');if(b){st.pg=b.dataset.pg;drawPresets();save()}});
+$('#cszBar').addEventListener('click',e=>{const b=e.target.closest('[data-cs]');if(!b)return;st.csz=+b.dataset.cs;drawPresets();if(lastCo)applyPreset(lastCo)});
+drawPresets();
+const fld=d=>`<div class="fld"><label for="f_${d[0]}">${d[1]}</label><span class="u"><input id="f_${d[0]}" type="number" inputmode="decimal" min="${d[2]}" max="${d[3]}" step="${d[4]}">${d[5]?`<i>${d[5]}</i>`:''}</span></div>`;
+$('#dims').innerHTML=DIMS.map(fld).join('');$('#stock').innerHTML=STOCK.map(fld).join('');
+const wopts=Object.entries(WOOD).map(([k,v])=>`<option value="${k}">${esc(v.n)}</option>`).join('');$('#wood').innerHTML=wopts;$('#fwood').innerHTML=wopts;$('#wood2').innerHTML=wopts;
+const majority=()=>{const n={};for(const v of Object.values(cells))if(v!=='none')n[v]=(n[v]||0)+1;return Object.keys(n).sort((a,b)=>n[b]-n[a])[0]||null};
+const fillNew=m=>{if(!m)return;for(const c of cellList())if(!(c.k in cells))cells[c.k]=m};
+for(const d of DIMS.concat(STOCK)){$('#f_'+d[0]).addEventListener('change',e=>{let v=parseFloat(e.target.value);if(!isFinite(v))v=DEF[d[0]];v=Math.min(d[3],Math.max(d[2],v));v=d[4]===1?Math.round(v):rd(v,1);if(v!==st[d[0]]){snapshot();const m=majority();st[d[0]]=v;if(d[0]==='D'&&st.Dt>v)st.Dt=v;fillNew(m)}e.target.value=v;render()})}
+const FIT=[['fw','Width',40,2000,1,'mm'],['fh','Height',40,2000,1,'mm'],['fs','Cell side about',15,200,1,'mm']];
+$('#fitf').innerHTML=FIT.map(fld).join('');
+const fitv={fw:300,fh:200,fs:50};try{Object.assign(fitv,JSON.parse(localStorage.getItem('kumiko-fit-v1'))||{})}catch(e){}
+FIT.forEach(d=>{const el=$('#f_'+d[0]);el.value=fitv[d[0]];el.addEventListener('change',()=>{let v=parseFloat(el.value);if(!isFinite(v))v=fitv[d[0]];fitv[d[0]]=Math.min(d[3],Math.max(d[2],v));el.value=fitv[d[0]];try{localStorage.setItem('kumiko-fit-v1',JSON.stringify(fitv))}catch(e){}})});
+const SIZES=[['Coaster',100,100,45],['A4',210,297,50],['Tray',300,200,50],['Wall panel',450,300,55],['Shoji pane',600,450,60]];
+$('#sizeChips').innerHTML=SIZES.map((s,i)=>`<button class="chip" data-sz="${i}">${s[0]} <span class="num" style="color:var(--mute)">${s[1]}×${s[2]}</span></button>`).join('');
+$('#sizeChips').addEventListener('click',e=>{const b=e.target.closest('[data-sz]');if(!b)return;const s=SIZES[+b.dataset.sz];fitv.fw=s[1];fitv.fh=s[2];fitv.fs=s[3];FIT.forEach(d=>$('#f_'+d[0]).value=fitv[d[0]]);doFit('out')});
+function doFit(mode){
+ const F=mode==='out'?(isOpen()?st.ov:st.F):0,iw=fitv.fw-2*F,ih=fitv.fh-2*F;const note=$('#fitNote');
+ if(iw<15||ih<15){note.textContent='That is smaller than the frame allows; reduce the frame width or enlarge the size.';return}
+ snapshot();const m=majority();
+ if(unitsOn()){const L=sqLines(),su=L.cu.reduce((a,b)=>a+b,0),sr=L.ru.reduce((a,b)=>a+b,0),x=Math.min(iw/su,ih/sr);st.ux=rd(x,2);render();const [W2,H2]=dimsWH();note.innerHTML=`Unit x = <span class="num">${fm(st.ux)}</span>. ${mode==='out'?'Outside':'Opening'}: <span class="num">${fmS(W2+2*F)} × ${fmS(H2+2*F)}</span>`+(Math.abs(W2+2*F-fitv.fw)>.5||Math.abs(H2+2*F-fitv.fh)>.5?' — the unit list sets the proportions, so only one side can match exactly.':' — exact.');return}
+ const fx=fxOf(),k=fx[1]/fx[0],c0=Math.max(1,Math.round(iw/(fitv.fs*fx[0])));let best=null;
+ for(let c=Math.max(1,c0-2);c<=Math.min(24,c0+2);c++){const ss=iw/c,r=Math.min(24,Math.max(1,Math.round(ih/(ss*k))));const err=Math.abs(r*ss*k-ih)/ih+.5*Math.abs(Math.log(ss/fx[0]/fitv.fs));if(!best||err<best.err)best={c,r,err}}
+ const cols=best.c,rows=best.r,s=iw/cols/fx[0],rh=s*fx[1];
+ if(s<15||s>200){hist.pop();note.textContent='Cell side would be out of range (15–200 mm); change the cell size.';return}
+ st.cols=cols;st.rows=rows;st.cell=rd(s,1);fillNew(m);render();
+ const gotH=rows*rd(s,1)*fx[1]+2*F,off=gotH-fitv.fh;
+ note.innerHTML=`${cols} × ${rows} cells of <span class="num">${fm(rd(s,1))}</span>. ${mode==='out'?'Outside':'Opening'}: <span class="num">${fmS(rd(s,1)*fx[0]*cols+2*F)} × ${fmS(gotH)}</span>`+(Math.abs(off)>.5?` — height is ${off>0?'over':'under'} by <span class="num">${fm(Math.abs(off))}</span>${st.grid!=='sq'?', because rows come in steps of '+fm(rh)+'. Adjust cell size, or let the frame rails take up the difference.':'. Square cells can only match one side exactly; adjust cell size to trade width against height.'}`:' — exact.');
+}
+document.querySelectorAll('[data-fit]').forEach(b=>b.addEventListener('click',()=>doFit(b.dataset.fit)));
+$('#uSeg').addEventListener('click',e=>{const b=e.target.closest('[data-u2]');if(!b)return;snapshot();const m=majority();st.uon=b.dataset.u2==='1';if(st.uon&&!parseU(st.ucols).length)st.ucols=DEF.ucols;fillNew(m);render()});
+for(const k of ['ux','ucols','urows'])$('#f_'+k).addEventListener('change',e=>{snapshot();const m=majority();let v=e.target.value;if(k==='ux'){v=Math.min(100,Math.max(2,parseFloat(v)||DEF.ux))}else{v=parseU(v).join(',');if(k==='ucols'&&!v)v=DEF.ucols}st[k]=v;fillNew(m);render()});
+$('#openSeg').addEventListener('click',e=>{const b=e.target.closest('[data-open]');if(!b)return;snapshot();st.open=b.dataset.open==='1';render()});
+$('#wood').addEventListener('change',e=>{st.wood=e.target.value;render()});$('#fwood').addEventListener('change',e=>{st.fwood=e.target.value;render()});$('#wood2').addEventListener('change',e=>{st.wood2=e.target.value;render()});
+$('#accOn').addEventListener('click',()=>{st.accOn=!st.accOn;syncUI();save()});
+$('#presets').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(!b)return;const co=st.pg==='coaster',P=(st.pg==='book'?BOOK:co?COASTERS:PRESETS)[+b.dataset.p];lastCo=co?P:null;applyPreset(P)});
+$('#gridSeg').addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(!b||b.dataset.g===st.grid)return;lastCo=null;applyPreset(PRESETS.find(p=>p.p.grid===b.dataset.g))});
+$('#unitSeg').addEventListener('click',e=>{const b=e.target.closest('[data-u]');if(b){st.unit=b.dataset.u;render()}});
+$('#brushes').addEventListener('click',e=>{const b=e.target.closest('[data-b]');if(b){brush=b.dataset.b;drawBrushes();save()}});
+$('#fillAll').addEventListener('click',()=>{snapshot();if(brush==='_split'){for(const c of cellList())splitCell(c.k)}else if(brush==='_merge'){const nc={};for(const c of cellList()){const top=c.k.split('/')[0];if(!(top in nc)&&cells[c.k])nc[top]=cells[c.k]}splits={};cells=nc}else for(const c of cellList()){cells[c.k]=brush;if(st.accOn&&brush!=='none')acc[c.k]=true;else delete acc[c.k]}render()});
+$('#clearAll').addEventListener('click',()=>{snapshot();cells={};acc={};sel=null;render()});
+const undo=()=>{const h=hist.pop();if(!h)return;const o=JSON.parse(h);st=o.st;cells=o.cells;splits=o.splits||{};acc=o.acc||{};render()};
+$('#undo').addEventListener('click',undo);
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='z'&&!/INPUT|SELECT/.test(document.activeElement.tagName)){e.preventDefault();undo()}});
+$('#labels').addEventListener('click',()=>{st.labels=!st.labels;render()});
+let painting=false;
+function splitCell(k){if(k.split('/').length>2)return;splits[k]=true;const v=cells[k],a=acc[k];delete cells[k];delete acc[k];if(v)for(let n=0;n<4;n++){cells[k+'/'+n]=v;if(a)acc[k+'/'+n]=true}}
+function mergeCell(k){const i=k.lastIndexOf('/');if(i<0)return;const par=k.slice(0,i),v=cells[k];delete splits[par];for(const x of Object.keys(splits))if(x.startsWith(par+'/'))delete splits[x];const a=acc[k];for(const x of Object.keys(cells))if(x.startsWith(par+'/'))delete cells[x];for(const x of Object.keys(acc))if(x.startsWith(par+'/'))delete acc[x];if(v)cells[par]=v;if(a)acc[par]=true}
+const paintAt=(x,y)=>{const el=document.elementFromPoint(x,y);const k=el&&el.dataset&&el.dataset.k;if(k&&(cells[k]!==brush||!!acc[k]!==!!st.accOn)&&!(brush==='none'&&!cells[k]&&!acc[k])){cells[k]=brush;if(st.accOn&&brush!=='none')acc[k]=true;else delete acc[k];render()}};
+const fig=$('#fig');
+fig.addEventListener('pointerdown',e=>{const k=e.target.dataset.k;if(!k)return;e.preventDefault();snapshot();if(brush==='_split'){splitCell(k);render();return}if(brush==='_merge'){mergeCell(k);render();return}painting=true;paintAt(e.clientX,e.clientY)});
+window.addEventListener('pointermove',e=>{if(painting)paintAt(e.clientX,e.clientY)});
+window.addEventListener('pointerup',()=>painting=false);window.addEventListener('pointercancel',()=>painting=false);
+for(const id of ['#tJig','#tTsu','#pieces'])$(id).addEventListener('click',e=>{const r=e.target.closest('[data-m]');if(!r)return;sel=sel===r.dataset.m?null:r.dataset.m;render()});
+$('#copy').addEventListener('click',async()=>{
+ const {W,H,jgs,tgs}=G,F=st.F,L=[];
+ L.push(`Kumiko cut list (${st.unit})`,`Strip section ${fmS(st.t)} x ${fmS(st.D)} (lattice), ${fmS(st.t)} x ${fmS(st.Dt)} (infill)`,'','FRAME',`Rail\t2\t${fmS(W+2*F)}`,`Stile\t2\t${fmS(H+2*F)}`,'','JIGUMI\tMark\tQty\tDirection\tLength\tNotches\tFirst\tSpacing');
+ jgs.forEach(g=>{const n=g.S.notch;L.push(`\t${g.S.mark}\t${g.list.length}\t${g.S.dir}\t${fmS(g.S.tip)}\t${n.length}\t${n.length?fmS(n[0]):''}\t${n.length>1?n.slice(1).map((x,i)=>fmS(x-n[i])).join(' / '):''}`)});
+ L.push('','TSUKEKO\tMark\tQty\tLength\tLong edge\tShort edge\tEnd A\tEnd B');
+ tgs.forEach(g=>L.push(`\t${g.S.mark}\t${g.list.length}\t${fmS(g.S.tip)}\t${fmS(g.S.edges[0])}\t${fmS(g.S.edges[1])}\t${g.S.d0}\t${g.S.d1}`));
+ const b=$('#copy');try{await navigator.clipboard.writeText(L.join('\n'));b.textContent='Copied'}catch(err){b.textContent='Copy blocked'}setTimeout(()=>b.textContent='Copy cut list',1600);
+});
+/* ---------- export ---------- */
+let DL=null;
+const exportSVG=()=>{const [x,y,w,h]=figBox();return`<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${rd(w,2)}mm" height="${rd(h,2)}mm" viewBox="${x} ${y} ${w} ${h}">${figInner($('#dlLab').checked?'labels':true)}</svg>`};
+async function toCanvas(maxPx){const svg=exportSVG(),[, ,w,h]=figBox(),px=maxPx/Math.max(w,h);const url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));const img=new Image();
+ try{await new Promise((r,j)=>{img.onload=r;img.onerror=j;img.src=url});const c=document.createElement('canvas');c.width=Math.round(w*px);c.height=Math.round(h*px);const g=c.getContext('2d');g.fillStyle='#ffffff';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);return c}finally{URL.revokeObjectURL(url)}}
+const pdfText=t=>String(t).replace(/↘/g,'(down-right)').replace(/↙/g,'(down-left)').replace(/[–—]/g,'-').replace(/→/g,'->').replace(/³/g,'3').replace(/″/g,' in').replace(/[ōŌ]/g,'o').replace(/[ūŪ]/g,'u').replace(/[’‘]/g,"'").replace(/[^\x20-\x7e\xa0-\xff]/g,'').replace(/\s+/g,' ').trim();
+function buildPDF(jpg,iw,ih,mmW,mmH){
+ const PW=595.28,PH=841.89,M=40,pages=[];let cur,y;const np=()=>{cur=[];pages.push(cur);y=PH-M};np();
+ const es=t=>t.replace(/[\\()]/g,m=>'\\'+m),tw=(t,z)=>t.length*z*.52;
+ const txt=(t,x,yy,z,b)=>cur.push(`BT /${b?'F2':'F1'} ${z} Tf ${x.toFixed(2)} ${yy.toFixed(2)} Td (${es(t)}) Tj ET`);
+ const line=(x1,y1,x2,y2,w)=>cur.push(`${w} w ${x1.toFixed(2)} ${y1.toFixed(2)} m ${x2.toFixed(2)} ${y2.toFixed(2)} l S`);
+ const need=h=>{if(y-h<M)np()};
+ const para=(t,z=9,b=false)=>{const ws=pdfText(t).split(' ');let l='';const out=[];for(const w of ws){const tt=l?l+' '+w:w;if(tw(tt,z)>PW-2*M&&l){out.push(l);l=w}else l=tt}if(l)out.push(l);for(const o of out){need(z+4);y-=z+4;txt(o,M,y,z,b)}};
+ const head=t=>{need(40);y-=10;para(t,12,true);y-=2};
+ const table=rows=>{rows=rows.map(r=>r.map(pdfText));const n=Math.max(...rows.map(r=>r.length)),av=PW-2*M;let z=8.5,ws;
+  for(;z>=6;z-=.5){ws=[...Array(n)].map((_,i)=>Math.max(...rows.map(r=>r.length===n?tw(r[i]||'',z):0))+8);if(ws.reduce((a,b)=>a+b,0)<=av)break}
+  const tot=ws.reduce((a,b)=>a+b,0);if(tot>av)ws=ws.map(w=>w*av/tot);const rh=z+6;
+  const hd=()=>{need(rh*2);y-=rh;let x=M;rows[0].forEach((c,i)=>{txt(c,x,y,z,true);x+=ws[i]});line(M,y-3,PW-M,y-3,.8)};hd();
+  for(const r of rows.slice(1)){if(r.length<n){para(r.join(' '),z);continue}if(y-rh<M){np();hd()}y-=rh;let x=M;r.forEach((c,i)=>{txt(c,x,y,z,false);x+=ws[i]});line(M,y-3,PW-M,y-3,.2)}y-=4};
+ // page 1
+ y-=8;txt('Kumiko cut list',M,y,18,true);y-=16;
+ const [W,H]=[G.W,G.H],F=isOpen()?st.ov:st.F,gname={sq:'square 90',tri:'triangle 60',dia:'diamond 45'}[st.grid]+' deg lattice';
+ para(`${gname}, ${st.cols} x ${st.rows} cells of ${fmS(st.cell)} ${st.unit}. Opening ${fmS(W)} x ${fmS(H)}, ${isOpen()?'overall with ends':'outside of frame'} ${fmS(W+2*F)} x ${fmS(H+2*F)} ${st.unit}. Strips ${fmS(st.t)} thick, lattice ${fmS(st.D)} and infill ${fmS(st.Dt)} deep, in ${WOOD[st.wood].n}.`,9.5);
+ const s1=mmW<=(PW-2*M)/2.8346&&mmH<=150,sc=s1?2.8346:Math.min((PW-2*M)/mmW,430/mmH),dw=mmW*sc,dh=mmH*sc;y-=8;
+ cur.push(`q ${dw.toFixed(2)} 0 0 ${dh.toFixed(2)} ${M} ${(y-dh).toFixed(2)} cm /Im1 Do Q`);y-=dh+12;
+ para(s1?'Drawing printed at full size (1:1) when printed at 100%.':`Drawing at about 1:${rd(2.8346/sc,1)}.`,8);
+ const tbl=id=>{const t=$(id);const h=[...t.querySelectorAll('thead th')].map(x=>x.textContent);const b=[...t.querySelectorAll('tbody tr')].map(tr=>[...tr.children].map(td=>td.textContent));return h.length?[h,...b]:b};
+ head('Frame');const fr=tbl('#tFrame');if(fr[0].length===1)para(fr[0][0]);else table(fr);
+ head('Lattice strips (jigumi)');table(tbl('#tJig'));
+ head('Infill pieces (tsukeko)');table(tbl('#tTsu'));
+ head('Jig angles');para([...document.querySelectorAll('#angles span')].map(x=>x.textContent).join(', '));
+ head('Pieces');para('True shape seen from the front. Printed at 100% (no "fit to page"), pieces marked 1:1 are full size, so you can lay a strip on the drawing to mark it. Grey bands are notches or half-laps; angles are between end face and long edge.',8.5);
+ const K=2.8346,shape=(S,n,title)=>{const loc=pieceLocal(S),av=PW-2*M,sc=Math.min(K,av/S.tip),h=S.t*sc;y-=4;need(h+34);
+  para(`${S.mark}  ${title}  x ${n}   -   ${fmS(S.tip)} ${st.unit} tip to tip${sc<K?'   (drawn at 1:'+rd(K/sc,1)+')':'   (1:1)'}`,8.5,true);
+  y-=6;const yc=y-h/2,X=x=>M+x*sc,Yp=v=>yc+v*sc;
+  const band=(x,bw)=>cur.push(`0.78 g ${X(x-bw/2).toFixed(2)} ${(yc-h/2).toFixed(2)} ${Math.max(.6,bw*sc).toFixed(2)} ${h.toFixed(2)} re f 0 g`);
+  if(S.kind==='j'){const w=notchSpec(S).w;for(const x of S.notch)band(S.nrev?S.tip-x:x,w)}else for(const l of S.lapsT||[])band(l.u-S.tip0,st.t/Math.sin(l.ang*Math.PI/180));
+  cur.push('0.5 w '+loc.map((p,i)=>`${X(p[0]).toFixed(2)} ${Yp(p[1]).toFixed(2)} ${i?'l':'m'}`).join(' ')+' h S');
+  y-=h+11;const d0=pdfText(S.d0),d1=pdfText(S.d1);txt('A: '+d0,M,y,7.5,false);const xb=Math.max(X(S.tip)-tw('B: '+d1,7.5),M+tw('A: '+d0,7.5)+14);txt('B: '+d1,xb,y,7.5,false);y-=4};
+ G.jgs.forEach(g=>shape(g.S,g.list.length,'Lattice (jigumi), '+g.S.dir+'. Notch: '+notchSpec(g.S).txt));
+ G.tgs.forEach(g=>shape(g.S,g.list.length,(g.S.role||'Infill piece')+', '+[...g.pats].join(', ')));
+ const ord=$('#order').innerText.trim();if(ord){head('Fitting order');ord.split('\n').filter(Boolean).forEach(l=>para(l,8.5))}
+ head('Timber');table([['Item','Amount'],...[...$('#matl').querySelectorAll('tr')].map(tr=>[...tr.children].map(td=>td.textContent))]);
+ // assemble
+ const enc=s=>{const a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i)&255;return a};
+ const parts=[],offs=[];let pos=0;const put=x=>{const b=typeof x==='string'?enc(x):x;parts.push(b);pos+=b.length};
+ const nObj=5+pages.length*2;put('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n');
+ const obj=(n,body)=>{offs[n]=pos;put(`${n} 0 obj\n`);for(const b of body)put(b);put('\nendobj\n')};
+ const kids=pages.map((_,i)=>`${6+i*2} 0 R`).join(' ');
+ obj(1,['<< /Type /Catalog /Pages 2 0 R >>']);obj(2,[`<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`]);
+ obj(3,['<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>']);obj(4,['<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>']);
+ obj(5,[`<< /Type /XObject /Subtype /Image /Width ${iw} /Height ${ih} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`,jpg,'\nendstream']);
+ pages.forEach((pg,i)=>{const c=pg.join('\n');obj(6+i*2,[`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << /Im1 5 0 R >> >> /Contents ${7+i*2} 0 R >>`]);obj(7+i*2,[`<< /Length ${c.length} >>\nstream\n`,c,'\nendstream'])});
+ const xr=pos;let x=`xref\n0 ${nObj+1}\n0000000000 65535 f \n`;for(let i=1;i<=nObj;i++)x+=String(offs[i]).padStart(10,'0')+' 00000 n \n';put(x+`trailer\n<< /Size ${nObj+1} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF\n`);
+ return new Blob(parts,{type:'application/pdf'});
+}
+const nativeSave=(filename,data)=>{const b=data instanceof Blob?data:new Blob([data],{type:filename.endsWith('.svg')?'image/svg+xml':'application/octet-stream'});const u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)};
+const dlSave=async(filename,data)=>{const m=$('#dlMsg');m.textContent='';try{if(DL==='native')nativeSave(filename,data);else await DL.save({filename,data});m.textContent=filename+' saved.'}catch(e){m.textContent=e&&e.code==='declined'?'':'Could not save: '+((e&&(e.message||e.code))||e)}};
+$('#dlSvg').addEventListener('click',()=>dlSave('kumiko-panel.svg',exportSVG()));
+$('#dlPng').addEventListener('click',async()=>{const c=await toCanvas(4000);const b=await new Promise(r=>c.toBlob(r,'image/png'));dlSave('kumiko-panel.png',b)});
+$('#dlPdf').addEventListener('click',async()=>{const m=$('#dlMsg');m.textContent='Building PDF…';try{const c=await toCanvas(2400);const d=atob(c.toDataURL('image/jpeg',.92).split(',')[1]),jpg=new Uint8Array(d.length);for(let i=0;i<d.length;i++)jpg[i]=d.charCodeAt(i);const [, ,w,h]=figBox();await dlSave('kumiko-cut-list.pdf',buildPDF(jpg,c.width,c.height,w,h))}catch(e){m.textContent='Could not build the PDF: '+(e.message||e)}});
+(async()=>{if(!(window.claude&&window.claude.use)){DL='native';$('#export').hidden=false;return}try{const d=await window.claude.use('downloads');if(d){DL=d;$('#export').hidden=false}}catch(e){}})();
+if(!Object.keys(cells).length)applyPreset(PRESETS[2]),hist=[];else render();
+}
+</script>
+</body>
+</html>
